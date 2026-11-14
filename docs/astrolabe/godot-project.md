@@ -86,6 +86,37 @@ nodes. Save restoration and actor/Brain/physics readiness remain session-owned.
 The saved-start route restores the source-backed sideways gate through Global
 DSG[149]. New Game preserves complete imported AI and does not apply that fixture.
 
+### Measured loading and frame-time costs
+
+Measured on Zephyrus during the 2026-11-01 to 2026-11-04 sessions (RTX 5080,
+GL compatibility renderer, Gamescope headless or the desktop). The dated log is
+[review and sessions 2026-11-01](../../notes/review-and-sessions-2026-11-01.md).
+These are measurements of specific causes, not budgets.
+
+| Symptom | Measured cause | Resolution |
+|---|---|---|
+| 3 FPS after hitting barrels (2.4 s of barrel AI per second) | Killed barrels were refused because activation was not converted. Their fade then looped, rebuilding transparent materials every tick and compiling a new shader per fade/blink. | A kill deactivates the actor (stand-in for the component reset) and blended shaders are cached: 210 to 280 FPS. |
+| 60 ms hitch on each action change | `stop()` cleared the animation mixer cache. | Fixed: Intel p95 about 18 ms. The worst remaining was model 1290, once at 200 ms. |
+| 0.8 s hit hitch | A material diffuse change walked the whole level three times. | Indexed: Hype AI at the hit went from 0.99 s to 0.1 s, and the worst frame from 14 to 240 FPS. |
+| 290 to 380 ms per first use of a generated object template | Templates loaded on the main thread, and a weak cache re-parsed them per generation. | Templates are kept loaded. Threaded prefetch for every actor was worse (1.5 s, lower FPS) and was reverted. |
+| Slow Load Game | The Hype animation library had 407k tracks. | One track per active channel part: 129k tracks, 1.85 s to 0.6 s per library. Manoir Load Game 17.2 to 12.1 s, Brigand arrival 14.6 to 10.4 s (the original takes about 1 s). |
+| 86.7 MB of embedded mip images | 903 source mip chains were `ImageTexture` `.tres` files with embedded images. | Native `.mips.dds` with exact levels (`49a39c2`): project load 12.6/12.7 s to 8.2/9.9 s (Load Game/Brigand); export pack 5.9/6.9 s before, 6.1/6.7 s after. |
+| Generated items fell through the floor; card-less objects sank under gravity | No contact or collision card on generated items. | Point-contact stand-in (`f93e2e3`) and a gravity fix for card-less objects (`d13f6a7`). |
+
+Remaining measured Load Game costs (export pack, Manoir, 2026-11-03), cold 5.8
+to 6.2 s:
+
+- 3.8 to 4.0 s level load, including `PackedScene` 4.5 s single-threaded
+  (`level.tscn` 1.9 s, Hype 1.5 s);
+- GDScript compile 2.3 s even when tokenized;
+- Hype animation libraries 0.7 s each, loaded twice;
+- instantiate 0.12 s, tree 0.19 s, and the first frames 1.5 to 1.7 s (shader
+  compile).
+
+With a warm shader cache: 4.15 to 4.2 s, Brigand 6.2 to 6.3 s. Converting the
+whole tree to binary `.scn` measured 7.5 s against 13.3 s cold, before the
+track change.
+
 ### Native save contract
 
 The production `game/save_state.gd` writes **schema 4** checkpoints and reads

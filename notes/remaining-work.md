@@ -13,6 +13,8 @@ pass, and the regression pass deferred since 2026-10-04, which ran on 2026-11-01
 - The seven BDD Godot scenarios fail on the harness's private startup path while
   the same controls work through the real game route. They are parked.
 - Saving and the Load Game route are partial. See milestone 2.
+- The full review and session log is
+  [review and sessions 2026-11-01](review-and-sessions-2026-11-01.md).
 
 ## Open manor items carried forward
 
