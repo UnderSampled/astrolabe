@@ -762,10 +762,12 @@ impl Project {
                     });
                 }
                 let character = format!("{}_character", names[&node.id]);
-                // A new array per placed actor, never shared.
+                // A new array per placed actor, never shared. The placed
+                // parameter is a typed node array, which the saved scene
+                // stores as NodePaths.
                 writeln!(
                     self.builder,
-                    "    {character}.brain_dsg_{i} = [{}]",
+                    "    {character}.brain_dsg_{i} = Array([{}], TYPE_OBJECT, &\"Node3D\", null)",
                     elements.join(", ")
                 )?;
             }

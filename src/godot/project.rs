@@ -331,7 +331,7 @@ environment = SubResource("environment")
             &["--headless", "--script", "res://build.gd"],
             // Whole levels build native meshes, animations and scenes here.
             // Dense animations are also converted to binary resources.
-            Duration::from_secs(360),
+            build_deadline(self.generated.len()),
         );
         if let Err(error) = build_result {
             if let Some(diagnostic_path) = std::env::var_os("ASTROLABE_FAILED_BUILD_SCRIPT") {
@@ -442,6 +442,15 @@ environment = SubResource("environment")
 /// excluded through .gdignore rather than buying time for unused imports.
 pub(super) fn import_deadline(file_count: usize) -> Duration {
     Duration::from_secs(file_count.div_ceil(2_000).clamp(1, 10) as u64 * 60)
+}
+
+/// The native builder's work grows with the level like the import does, and a
+/// batch stages many levels at once. Six minutes covered every level converted
+/// alone; toras and toras4 (about 12,700 declared outputs) exceeded it with
+/// sixteen conversions staging together. Allocate one minute per 1,000 declared
+/// outputs, at least six minutes and at most twenty.
+pub(super) fn build_deadline(file_count: usize) -> Duration {
+    Duration::from_secs(file_count.div_ceil(1_000).clamp(6, 20) as u64 * 60)
 }
 
 /// Exclusive advisory lock held while one conversion publishes into `output`

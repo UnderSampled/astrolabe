@@ -112,6 +112,10 @@ func capture_placed_parameters(actor: Node) -> void:
             value = NodePath(".")
         elif value is NodePath and str(value).begins_with("../"):
             value = NodePath(str(value).substr(3))
+        var current: Variant = actor.get(property)
+        if value is Array and not value.is_typed() and current is Array and current.is_typed():
+            # A typed root parameter standing for the child's untyped array.
+            value = Array(value, current.get_typed_builtin(), current.get_typed_class_name(), current.get_typed_script())
         actor.set(property, value)
 
 func canonical(value: Variant, depth: int = 0) -> String:

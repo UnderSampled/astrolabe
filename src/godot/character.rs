@@ -860,6 +860,9 @@ pub(super) fn export_perso(
     Ok(())
 }
 
+/// The placed-actor type of a `DesignerValue::ActorArray` (PersoArray) variable.
+const PLACED_ACTOR_ARRAY: &str = "Array[Node3D]";
+
 /// Placed-actor parameters: per-instance values of an actor's children exposed
 /// as typed exports on its root, so a shared actor scene can be placed with its
 /// own designer values, behavior selections and scene references. Each value
@@ -876,10 +879,20 @@ fn placed_script(
     if let Some(brain) = &perso.brain {
         let model = source.load(&brain.model)?;
         for (i, v) in model.variables.iter().enumerate() {
+            // A PersoArray's initial elements are placed actors or null. Godot
+            // stores node references only in a typed node array (as NodePaths,
+            // nulls kept); an untyped Array would serialize the nodes
+            // themselves. The Brain keeps its untyped array, which can also
+            // hold object templates at run time.
+            let kind = if matches!(v.default, crate::model::ai::DesignerValue::ActorArray(_)) {
+                PLACED_ACTOR_ARRAY
+            } else {
+                super::ai::value_type(&v.default)
+            };
             fields.push((
                 format!("brain_dsg_{i}"),
                 format!("Brain:dsg_{i}"),
-                format!(": {}", super::ai::value_type(&v.default)),
+                format!(": {kind}"),
                 String::new(),
             ));
         }
@@ -946,6 +959,14 @@ fn placed_script(
                 quoted(prefix)
             )?;
         }
+        if kind.strip_prefix(": ") == Some(PLACED_ACTOR_ARRAY) {
+            writeln!(
+                script,
+                "@export var {property}{kind}{default}:\n    set(value):\n        {property}.assign(value)\n        _forward_placed_parameter(&{}, {property})",
+                quoted(property)
+            )?;
+            continue;
+        }
         writeln!(
             script,
             "@export var {property}{kind}{default}:\n    set(value):\n        {property} = value\n        _forward_placed_parameter(&{}, value)",
@@ -953,7 +974,7 @@ fn placed_script(
         )?;
     }
     script.push_str(
-        "\nfunc _forward_placed_parameter(property: StringName, value: Variant) -> void:\n    var target: NodePath = PLACED_PARAMETERS[property]\n    var child := get_node_or_null(NodePath(target.get_concatenated_names()))\n    if child == null: return\n    if value is NodePath and not value.is_empty() and not value.is_absolute():\n        value = NodePath(\"..\" if str(value) == \".\" else \"../\" + str(value))\n    child.set(target.get_concatenated_subnames(), value)\n\n# Root values are authoritative: apply them once, before children enter _ready.\nfunc _notification(what: int) -> void:\n    if what == NOTIFICATION_ENTER_TREE and not _placed_parameters_applied:\n        _placed_parameters_applied = true\n        for property in PLACED_PARAMETERS:\n            _forward_placed_parameter(property, get(property))\n",
+        "\nfunc _forward_placed_parameter(property: StringName, value: Variant) -> void:\n    var target: NodePath = PLACED_PARAMETERS[property]\n    var child := get_node_or_null(NodePath(target.get_concatenated_names()))\n    if child == null: return\n    if value is NodePath and not value.is_empty() and not value.is_absolute():\n        value = NodePath(\"..\" if str(value) == \".\" else \"../\" + str(value))\n    var field := target.get_concatenated_subnames()\n    var current: Variant = child.get(field)\n    if value is Array and value.is_typed() and current is Array and not current.is_typed():\n        # The child keeps an untyped array of this root's node references.\n        var elements: Array = []\n        for element in value: elements.append(element if is_instance_valid(element) else null)\n        value = elements\n    child.set(field, value)\n\n# Root values are authoritative: apply them once, before children enter _ready.\nfunc _notification(what: int) -> void:\n    if what == NOTIFICATION_ENTER_TREE and not _placed_parameters_applied:\n        _placed_parameters_applied = true\n        for property in PLACED_PARAMETERS:\n            _forward_placed_parameter(property, get(property))\n",
     );
     let path = format!(
         "{directory}/placed_{}.gd",
