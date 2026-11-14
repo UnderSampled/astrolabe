@@ -5,7 +5,7 @@ use anyhow::{Context, Result, ensure};
 use serde::{Deserialize, Serialize};
 use std::{collections::BTreeMap, fs, path::Path};
 
-pub const INTERFACE: u32 = 103;
+pub const INTERFACE: u32 = 104;
 const PACKAGE: &str = "addons/astrolabe";
 const RECEIPT: &str = "addons/astrolabe/installed.json";
 
@@ -17,6 +17,10 @@ const SUPPORT: &[(&str, &[u8])] = assets![
     "addons/astrolabe/ui/map_name.gd.uid",
     "addons/astrolabe/ui/map_names.gd",
     "addons/astrolabe/ui/map_names.gd.uid",
+    "addons/astrolabe/ui/map_object.gd",
+    "addons/astrolabe/ui/map_object.gd.uid",
+    "addons/astrolabe/ui/map_state.gd",
+    "addons/astrolabe/ui/map_state.gd.uid",
     "addons/astrolabe/behavior/behavior.gd",
     "addons/astrolabe/behavior/behavior.gd.uid",
     "addons/astrolabe/behavior/stand_in_report.gd",

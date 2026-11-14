@@ -147,6 +147,7 @@ pub fn import_scene(game: &Path, selection: &Selection) -> Result<SceneImport> {
             armor: None,
             inventory: None,
             map_names: None,
+            map_state: None,
             hud: None,
             loading: None,
             global_actors: Vec::new(),
@@ -414,6 +415,8 @@ pub fn import_scene(game: &Path, selection: &Selection) -> Result<SceneImport> {
     if selection.level == "manoir" {
         result.scene.map_names = Some(super::map_names::import(&session, game)?);
     }
+    result.scene.map_state =
+        Some(super::map_state::import(&session, game).context("import Fix map state")?);
     let armor = super::armor::import(game, selection).context("import shared Fix armor catalog")?;
     result.scene.armor = Some(AssetRef::from_path(armor.path.clone()));
     result.armor = Some(armor);

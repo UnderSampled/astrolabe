@@ -40,6 +40,7 @@ fn fixture() -> Result<(Environment, VisualEnvironment, Fog, Scene)> {
         armor: None,
         inventory: None,
         map_names: None,
+        map_state: None,
         hud: None,
         loading: None,
         global_actors: vec![],

@@ -83,6 +83,7 @@ mod sprite;
 
 mod light;
 mod loading;
+mod map_state;
 
 mod sector;
 mod sound;

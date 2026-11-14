@@ -998,6 +998,7 @@ fn vector_expression(e: &Expression, model: &AiModel) -> bool {
         | Expression::ActorSightingField(_)
         | Expression::ActorSighting(_)
         | Expression::SelfPositionField
+        | Expression::SelfSightingField
         | Expression::WaypointPosition(_)
         | Expression::WaypointValuePosition(_)
         | Expression::CollideNormal { .. }
@@ -2628,7 +2629,9 @@ fn expression(e: &Expression, model: &AiModel) -> Result<String> {
                 actor(*target)
             )
         }
-        Expression::SelfSighting => "character().source_sighting()".into(),
+        Expression::SelfSighting | Expression::SelfSightingField => {
+            "character().source_sighting()".into()
+        }
         Expression::RandomInt { .. } | Expression::RandomReal { .. } => {
             anyhow::bail!("random functions bind their operands and require guarded compilation")
         }
@@ -3210,6 +3213,48 @@ fn statements(
                 writeln!(
                     out,
                     "{pad}if character().source_inventory == null or not character().source_inventory.change_maximum_capacity(inventory_item_{local}, int({value})):\n{pad}    fail_unsupported(\"Inventory capacity state is unavailable\")\n{pad}    {exit}"
+                )?;
+            }
+            Statement::SetMapFlag {
+                table,
+                index,
+                value,
+            } => {
+                let index = guarded_expression(out, index, model, depth, flow)?;
+                let id = flow.local;
+                flow.local += 1;
+                writeln!(out, "{pad}var map_index_{id}: Variant = {index}")?;
+                let value = guarded_expression(out, value, model, depth, flow)?;
+                let method = match table {
+                    MapFlagTable::Object => "enable_object",
+                    MapFlagTable::Epoque => "activate_epoque",
+                };
+                // 00545c70 and 0053f780 pass both evaluated words unconverted.
+                writeln!(
+                    out,
+                    "{pad}var map_state_{id}: Resource = source_map_state()\n{pad}if map_state_{id} == null or not map_state_{id}.{method}(map_index_{id}, {value}):\n{pad}    fail_unsupported({})\n{pad}    {exit}",
+                    quoted(&format!(
+                        "{} requires the level's map state and a table index",
+                        model.path
+                    ))
+                )?;
+            }
+            Statement::SetMapDestination { set, object } => {
+                let object = guarded_expression(out, object, model, depth, flow)?;
+                let id = flow.local;
+                flow.local += 1;
+                let method = if *set {
+                    "set_destination"
+                } else {
+                    "reset_destination"
+                };
+                writeln!(
+                    out,
+                    "{pad}var map_state_{id}: Resource = source_map_state()\n{pad}if map_state_{id} == null or not map_state_{id}.{method}({object}):\n{pad}    fail_unsupported({})\n{pad}    {exit}",
+                    quoted(&format!(
+                        "{} requires the level's map state and a map-object id",
+                        model.path
+                    ))
                 )?;
             }
             Statement::ActivateMapName { name, active } => {

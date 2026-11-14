@@ -267,6 +267,7 @@ fn native_motion_survives_rete_and_drives_character_contact() -> Result<()> {
         armor: None,
         inventory: None,
         map_names: None,
+        map_state: None,
         hud: None,
         loading: None,
         global_actors: vec![],

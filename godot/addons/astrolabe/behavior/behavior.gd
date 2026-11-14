@@ -82,6 +82,16 @@ func source_armor_state() -> Resource:
 		owner_node = owner_node.get_parent()
 	return null
 
+## The map screen's state (object flags, destinations, epoques) is Fix memory
+## in the source. The level root owns the native Resource, as for the armor.
+func source_map_state() -> Resource:
+	var owner_node: Node = self
+	while is_instance_valid(owner_node):
+		if owner_node.has_meta("source_map_state"):
+			return owner_node.get_meta("source_map_state") as Resource
+		owner_node = owner_node.get_parent()
+	return null
+
 func source_select_armor(index: int) -> bool:
 	var state := source_armor_state()
 	if not is_instance_valid(state) or not state.has_method("select_source_index"):

@@ -246,7 +246,7 @@ in group I, which supports the dsg_29 and dsg_31 readings.
 
 ## Checklist lines
 
-- [ ] Save fields: the 100 map icon flags (`DAT_00750900[n]+0x30`) show icons on the current epoch's map. Name them as map_icon_visible[n]; per-row labels need the authored map `setting` file.
+- [ ] Save fields: the 100 map icon flags (`DAT_00750900[n]+0x30`) show icons on the current epoch's map. Name them as map_icon_visible[n]. The rows are now read from the Fix snapshot (2026-11-14, `map_state.rs`; the retail disc has no `setting` file): each row's level name, epoch and sector name label it. The port keeps the flags, destinations and epoque words in `ui/map_state.gd` (carried across level changes); `import-save` and the native save do not hold them yet.
 - [ ] Save fields: the 60 map label flags (`+0x38` of the `*` rows) reveal text labels, and the 10 destination slots index the icon table (−2 = none).
 - [ ] Save fields: 38 inventory SuperObject data links are 7 category handles plus 31 slots. Name the categories (weapons, objects, 3 magic, restore, ?).
 - [ ] Save fields: the gauge selector, selected magic slot and ToolCam mode word are read from decomp. Promote them with the high byte and the gauge names left open.

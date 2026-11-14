@@ -177,6 +177,21 @@ pub enum Statement {
         name: Expression,
         active: Expression,
     },
+    /// Map_vEnableObject (270, 00545c70 -> 00416260) and Proc_ActivateEpoque
+    /// (375, 0053f780 -> 004162f0): a table index and a flag, of which the
+    /// handler tests the low byte.
+    SetMapFlag {
+        table: MapFlagTable,
+        index: Expression,
+        value: Expression,
+    },
+    /// Map_vSetDestination (271, 00545cc0 -> 00416280) puts a map-object id in
+    /// the first free destination slot; Map_vResetDestination (272, 00545d00
+    /// -> 004162c0) empties the slot holding it.
+    SetMapDestination {
+        set: bool,
+        object: Expression,
+    },
     If {
         condition: Expression,
         then: Vec<Statement>,
@@ -847,6 +862,10 @@ pub enum Expression {
     /// Source Field.Position reads the current receiver's world translation.
     /// Keep this distinct from Func_GetPersoAbsolutePosition for source fidelity.
     SelfPositionField,
+    /// Source Field.Sighting (field 1) read on the current receiver. The field
+    /// leaf (00521dd0) calls the reader Operator_Dot uses for `actor.Sighting`
+    /// (0052de60), with the caller as the object.
+    SelfSightingField,
     /// A category-29 source operand used as a typed Waypoint value (for
     /// example, a saved designer-array assignment), distinct from its position.
     WaypointReference(AssetRef<Waypoint>),
@@ -1214,6 +1233,14 @@ pub enum Expression {
     And(Box<Expression>, Box<Expression>),
     Or(Box<Expression>, Box<Expression>),
     Not(Box<Expression>),
+}
+/// The map-screen table a `Statement::SetMapFlag` writes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum MapFlagTable {
+    /// The hundred map objects (+0x30 of each record).
+    Object,
+    /// The four epoque words.
+    Epoque,
 }
 /// The callee of a one-operand inventory call.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -2419,9 +2446,17 @@ impl Script {
                         expression(actor, variables, depth + 1, count)?;
                         expression(value, variables, depth + 1, count)?;
                     }
-                    Statement::ActivateMapName { name, active } => {
+                    Statement::ActivateMapName { name, active }
+                    | Statement::SetMapFlag {
+                        index: name,
+                        value: active,
+                        ..
+                    } => {
                         expression(name, variables, depth + 1, count)?;
                         expression(active, variables, depth + 1, count)?;
+                    }
+                    Statement::SetMapDestination { object, .. } => {
+                        expression(object, variables, depth + 1, count)?;
                     }
                     Statement::ChangeActorSighting { actor, direction } => {
                         expression(actor, variables, depth + 1, count)?;

@@ -275,6 +275,7 @@ fn compiled_routes_use_native_contact_and_actor_local_progress() -> Result<()> {
         armor: None,
         inventory: None,
         map_names: None,
+        map_state: None,
         hud: None,
         loading: None,
         nodes: vec![SceneNode {

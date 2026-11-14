@@ -50,18 +50,6 @@ pub(super) const STAND_INS: &[StandIn] = &[
         "",
         "save the game through the authored save",
     ),
-    entry(
-        "4-271",
-        "Map_vSetDestination",
-        "",
-        "the map destination is not recorded",
-    ),
-    entry(
-        "4-272",
-        "Map_vResetDestination",
-        "",
-        "the map destination is not recorded",
-    ),
     entry("4-154", "Procedure_Camera_Move", "", KEEP_CAMERA),
     entry("4-150", "Procedure_Camera_MoveTarget", "", KEEP_CAMERA),
     entry("4-152", "Procedure_Camera_MoveShift", "", KEEP_CAMERA),

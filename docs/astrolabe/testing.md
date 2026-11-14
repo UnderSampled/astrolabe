@@ -48,6 +48,26 @@ state, nothing carried in from another level. The original has no such menu
 route, and most levels are reached with later story state than this, so use it to
 look at a level, not to judge its story logic.
 
+Two focused probes run on the developer start and drive the level's own
+generated AI, each with its own user data directory and a JSON report:
+
+```sh
+ASTROLABE_START_LEVEL=manoir godot --path godot --headless --audio-driver Dummy \
+  --script res://tests/inventory_ai_probe.gd -- "$PWD/output/inventory-ai.json"
+ASTROLABE_START_LEVEL=cachots godot --path godot --headless --audio-driver Dummy \
+  --script res://tests/map_state_probe.gd -- "$PWD/output/map-state.json" 80
+```
+
+- `inventory_ai_probe.gd` waits out the level's opening (cutscene actors hold
+  Hype's `dsg_56`, about three minutes in the Manoir), then checks that his own
+  rule opens the inventory from the bound key, that the same key leaves it, and
+  that the cheat actor's rules run the inventory calls (add gold, find, add,
+  remove) and continue.
+- `map_state_probe.gd` watches the level's map state for the given seconds and
+  reports every change its scripts make by themselves (cachots sets a
+  destination after about 3 s, Brigand's arrival after about 40 s), then checks
+  that the level-change snapshot carries the state.
+
 ## The merge gate
 
 `python3 tools/gate.py` runs at merge points, not continuously. It takes two to

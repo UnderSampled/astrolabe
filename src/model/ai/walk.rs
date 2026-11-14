@@ -198,8 +198,14 @@ impl<'a> Iterator for AstWalk<'a> {
                     &[item, milliseconds, from, to, x, y, width, height],
                 ),
                 Statement::PositionDialog { x, y } => self.expressions(child_depth, &[x, y]),
-                Statement::ActivateMapName { name, active } => {
-                    self.expressions(child_depth, &[name, active])
+                Statement::ActivateMapName { name, active }
+                | Statement::SetMapFlag {
+                    index: name,
+                    value: active,
+                    ..
+                } => self.expressions(child_depth, &[name, active]),
+                Statement::SetMapDestination { object, .. } => {
+                    self.expressions(child_depth, &[object])
                 }
                 Statement::ExecuteActionAndGenerateObject { action, vector, .. } => {
                     self.expressions(child_depth, &[action, vector]);
@@ -528,6 +534,7 @@ impl<'a> Iterator for AstWalk<'a> {
                 | Expression::InventoryGold
                 | Expression::InventoryIsFull
                 | Expression::SelfPositionField
+                | Expression::SelfSightingField
                 | Expression::WaypointReference(_)
                 | Expression::WaypointPosition(_)
                 | Expression::GameTime

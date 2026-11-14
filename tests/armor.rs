@@ -230,6 +230,7 @@ fn compiled_armor_setup_uses_saved_level_selected_definition() -> Result<()> {
         armor: Some(armor_ref),
         inventory: None,
         map_names: None,
+        map_state: None,
         hud: None,
         loading: None,
         global_actors: vec![],

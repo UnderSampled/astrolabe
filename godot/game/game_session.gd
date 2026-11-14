@@ -830,6 +830,10 @@ func _capture_transition_state() -> Dictionary:
     if armor_catalog != null:
         state["player"]["armor"] = armor_catalog.call("capture_snapshot")
         if state["player"]["armor"].is_empty(): state["error"] = "The outgoing armor state is unsupported."
+    # The map screen's state is Fix memory in the source and outlives the level.
+    var map_state: Resource = level.get_meta("source_map_state", null) as Resource
+    if map_state != null:
+        state["player"]["map"] = map_state.call("capture_snapshot")
     state["main_brain"] = _capture_brain_state(brain)
     state["main_normal"] = int(brain.get("current_normal")) if brain != null else -1
     var source_actor_nodes: Variant = level.get_meta("source_actor_nodes", {})
@@ -948,6 +952,12 @@ func _restore_transition_resources(new_actor: CharacterBody3D, destination: Node
             armor.set("catalog", owned_catalog)
         var armor_error: String = armor.call("restore_snapshot", player["armor"])
         if not armor_error.is_empty(): return armor_error
+    if player.has("map"):
+        var map_state: Resource = destination.get_meta("source_map_state", null) as Resource
+        if map_state == null or not map_state.has_method("apply_snapshot"):
+            return "The destination level has no native map state."
+        var map_error: String = map_state.call("validate_snapshot", player["map"]) if validate_only else map_state.call("apply_snapshot", player["map"])
+        if not map_error.is_empty(): return map_error
     var magick: Resource = destination.get_meta("source_magick", null) as Resource
     if player.has("magick"):
         if magick == null: return "The destination actor has no native magick state."

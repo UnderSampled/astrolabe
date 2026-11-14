@@ -45,6 +45,7 @@ fn fixture() -> Result<(Scene, Collision, Material)> {
         armor: None,
         inventory: None,
         map_names: None,
+        map_state: None,
         hud: None,
         loading: None,
         global_actors: vec![],

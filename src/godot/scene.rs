@@ -301,6 +301,16 @@ impl Project {
                 }
             }
         }
+        // The Fix map state is one shared Resource; each level owns a copy the
+        // session carries across level changes.
+        if let Some(state) = &scene.map_state {
+            let path = super::map_state::export(self, state)?;
+            writeln!(
+                self.builder,
+                "    {scene_id}.set_meta(\"source_map_state\", load({}).call(\"clone_for_scene\"))",
+                quoted(&path)
+            )?;
+        }
         if let Some(names) = &scene.map_names {
             writeln!(
                 self.builder,

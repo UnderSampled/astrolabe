@@ -106,6 +106,7 @@ mod hud;
 mod inventory;
 mod inventory_gameplay;
 mod map_names;
+mod map_state;
 mod menu;
 pub(crate) use hud::import as import_hud_presentation;
 pub(crate) use inventory::import as import_inventory_presentation;

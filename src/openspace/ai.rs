@@ -235,6 +235,13 @@ impl Parser<'_> {
                 (4, 376) => Statement::ActivateMapName {
                     name: self.expression(indent + 1)?, active: self.expression(indent + 1)?
                 },
+                (4, 270 | 375) => Statement::SetMapFlag {
+                    table: if id == 270 { MapFlagTable::Object } else { MapFlagTable::Epoque },
+                    index: self.expression(indent + 1)?, value: self.expression(indent + 1)?
+                },
+                (4, 271 | 272) => Statement::SetMapDestination {
+                    set: id == 271, object: self.expression(indent + 1)?
+                },
                 (0, 0) => {
                     let condition = self.expression(indent + 1)?;
                     let (_, then) = self.take(indent)?;
@@ -1537,6 +1544,7 @@ impl Parser<'_> {
                 self.expression(indent + 1)?,
             ])),
             (9, 0) => Expression::SelfPositionField,
+            (9, 1) => Expression::SelfSightingField,
             (29, _) => match self.codec.waypoints.get(&at) {
                 Some(reference) => Expression::WaypointReference(reference.clone()),
                 None => Expression::Unsupported(
@@ -2473,6 +2481,27 @@ impl Writer<'_> {
                     self.node(4, 376, indent);
                     self.expression(name, indent + 1)?;
                     self.expression(active, indent + 1)?;
+                }
+                Statement::SetMapFlag {
+                    table,
+                    index,
+                    value,
+                } => {
+                    self.node(
+                        4,
+                        if *table == MapFlagTable::Object {
+                            270
+                        } else {
+                            375
+                        },
+                        indent,
+                    );
+                    self.expression(index, indent + 1)?;
+                    self.expression(value, indent + 1)?;
+                }
+                Statement::SetMapDestination { set, object } => {
+                    self.node(4, if *set { 271 } else { 272 }, indent);
+                    self.expression(object, indent + 1)?;
                 }
                 Statement::Unsupported(_) => {
                     bail!("unsupported AI fragment cannot be reconstructed")
@@ -4188,6 +4217,7 @@ impl Writer<'_> {
             }
             Expression::SelfPosition => self.node(3, 0, indent),
             Expression::SelfPositionField => self.node(9, 0, indent),
+            Expression::SelfSightingField => self.node(9, 1, indent),
             Expression::WaypointReference(reference) => {
                 let handle = self
                     .codec
@@ -4985,6 +5015,68 @@ mod partial_tests {
             );
             assert_eq!(codec.write(&script)?, bytes);
         }
+        Ok(())
+    }
+
+    #[test]
+    fn bare_sighting_field_reconstructs() -> Result<()> {
+        // dsg 0 = Field.Sighting (the receiver's own field, without Operator_Dot)
+        let (codec, bytes) = partial(&[(2, 11, 1), (11, 0, 2), (9, 1, 2), (8, 0, 0)]);
+        let script = codec.read(&bytes)?;
+        assert!(script.unsupported_fragments().is_empty());
+        assert!(matches!(
+            &script.statements[0],
+            Statement::Assign {
+                value: Expression::SelfSightingField,
+                ..
+            }
+        ));
+        assert_eq!(codec.write(&script)?, bytes);
+        Ok(())
+    }
+
+    #[test]
+    fn map_object_destination_and_epoque_calls_reconstruct() -> Result<()> {
+        // Map_vEnableObject(19, 1); Map_vSetDestination(19);
+        // Map_vResetDestination(19); Proc_ActivateEpoque(1, 1)
+        let (codec, bytes) = partial(&[
+            (4, 270, 1),
+            (12, 19, 2),
+            (12, 1, 2),
+            (4, 271, 1),
+            (12, 19, 2),
+            (4, 272, 1),
+            (12, 19, 2),
+            (4, 375, 1),
+            (12, 1, 2),
+            (12, 1, 2),
+            (8, 0, 0),
+        ]);
+        let script = codec.read(&bytes)?;
+        assert!(script.unsupported_fragments().is_empty());
+        assert!(matches!(
+            script.statements[0],
+            Statement::SetMapFlag {
+                table: MapFlagTable::Object,
+                ..
+            }
+        ));
+        assert!(matches!(
+            script.statements[1],
+            Statement::SetMapDestination { set: true, .. }
+        ));
+        assert!(matches!(
+            script.statements[2],
+            Statement::SetMapDestination { set: false, .. }
+        ));
+        assert!(matches!(
+            script.statements[3],
+            Statement::SetMapFlag {
+                table: MapFlagTable::Epoque,
+                ..
+            }
+        ));
+        assert_eq!(codec.write(&script)?, bytes);
         Ok(())
     }
 

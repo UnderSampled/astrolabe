@@ -44,8 +44,6 @@ row here. Replace them in order of what blocks play.
 | `4-438` | Magic_SelectNextSpellType | Spell is kept | Cycle the spell type |
 | `4-374` | Proc_ActivateMapMotorMode | Map does not open | Native map screen |
 | `4-336` | Proc_ActivateSaveGameMotorMode | Save the game through the authored save | Open the source save flow |
-| `4-271` | Map_vSetDestination | Not recorded | Native map state |
-| `4-272` | Map_vResetDestination | Not recorded | Native map state |
 | `4-154` | Procedure_Camera_Move | Keep native camera tuning | Drive source_camera.gd |
 | `4-150` | Procedure_Camera_MoveTarget | Keep native camera tuning | Drive source_camera.gd |
 | `4-152` | Procedure_Camera_MoveShift | Keep native camera tuning | Drive source_camera.gd |

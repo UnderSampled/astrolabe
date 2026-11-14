@@ -23,6 +23,9 @@ pub struct Scene {
     /// Localized Fix map labels and their initial activation, bound to this session.
     #[serde(default)]
     pub map_names: Option<Vec<MapName>>,
+    /// Fix map-screen state the AI writes: object flags, destinations, epoques.
+    #[serde(default)]
+    pub map_state: Option<MapState>,
     /// Source-derived Fix HUD projected into this level's saved screen scene.
     #[serde(default)]
     pub hud: Option<AssetRef<super::hud::HudPresentation>>,
@@ -53,6 +56,45 @@ pub struct MapName {
     pub active: bool,
     /// Source label buffer bytes following the terminator, preserved explicitly.
     pub label_tail: Vec<u8>,
+}
+
+/// One of the hundred Fix map objects (0x48-byte records behind the pointer
+/// table at 0x00750900). 00416560 names the authored fields; 00416260 writes
+/// `enabled` for Map_vEnableObject.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct MapObject {
+    pub source: super::ai::SourceObjectIdentity,
+    /// +0x00, the first number of the authored line.
+    pub kind: i32,
+    /// +0x04, twelve bytes.
+    pub name: String,
+    pub name_tail: Vec<u8>,
+    /// +0x10 and +0x14.
+    pub position: [i32; 2],
+    /// Whether +0x18 holds an icon material.
+    pub has_icon: bool,
+    /// +0x1c..+0x30, not interpreted.
+    pub unknown: Vec<u8>,
+    /// +0x30, the word Map_vEnableObject stores (0 or 1).
+    pub enabled: u32,
+    /// +0x34, the seventh authored field: the epoque number (0..3) of the
+    /// object's level.
+    pub epoque: i32,
+    /// +0x38, sixteen bytes.
+    pub label: String,
+    pub label_tail: Vec<u8>,
+}
+
+/// The map-screen state shared by every level (Fix memory, saved with the
+/// game: 004164d0 registers the object flags, destinations and epoque words).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct MapState {
+    /// Always a hundred, in table order; the id an AI call passes is the index.
+    pub objects: Vec<MapObject>,
+    /// Ten slots holding a map-object id, or -2 when empty.
+    pub destinations: Vec<i32>,
+    /// Four words indexed by epoque number.
+    pub epoques: Vec<u32>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -184,6 +226,26 @@ impl Content for Scene {
     fn validate(&self) -> Result<()> {
         if let Some(loading) = &self.loading {
             loading.validate()?;
+        }
+        if let Some(state) = &self.map_state {
+            ensure!(
+                state.objects.len() == 100
+                    && state.destinations.len() == 10
+                    && state.epoques.len() == 4,
+                "map state tables must have 100 objects, 10 destinations and 4 epoques"
+            );
+            for object in &state.objects {
+                ensure!(
+                    object.source.role == super::ai::SourceRole::Fix,
+                    "map object is not Fix-owned"
+                );
+                ensure!(
+                    object.name.chars().count() + 1 + object.name_tail.len() == 12
+                        && object.label.chars().count() + 1 + object.label_tail.len() == 16
+                        && object.unknown.len() == 20,
+                    "map object record fields differ in size"
+                );
+            }
         }
         if let Some(names) = &self.map_names {
             ensure!(

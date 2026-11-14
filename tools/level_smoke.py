@@ -90,6 +90,8 @@ def main():
     parser.add_argument('--out', type=Path, default=root/'output/level-smoke')
     parser.add_argument('--rendered', action='store_true', help='render on a private Xvfb display instead of headless')
     arguments = parser.parse_args()
+    # Godot gets these paths in its environment, whatever its working directory.
+    arguments.out = arguments.out.resolve()
     manifest = json.loads((root/'godot/generated/astrolabe-manifest.json').read_text())
     converted = sorted(name for name in manifest['selections']
                        if (root/'godot/generated/hype/levels'/name/'level.tscn').is_file())
