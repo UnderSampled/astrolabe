@@ -54,7 +54,7 @@ Inventory, animation, and save/title/courtyard owner work remains in isolated la
 The existing interface-65 Manor export copy was advanced with the maintained
 support updater to interface 66, then exercised through its real
 `bootstrap.tscn` menu and New Game route (headless Godot 4.7.2; evidence under
-`output/worktrees/fork-first-integration-20261008/output/fork-first-newgame-camera-20261008/final-interface65-raw343-20261008/evidence/intro-attempt-8/`).
+`output/worktrees/fork-first-integration-20261008/output/fork-first-newgame-camera-20261008/final-interface65-raw343-20261008/evidence/intro-attempt-8/` (moved 2026-11-13 to `output/retired-development/fork-first-integration-20261008/output/fork-first-newgame-camera-20261008/final-interface65-raw343-20261008/evidence/intro-attempt-8/`)).
 The corrected full harness reached Gogoud actions `0 → 26 → 24 → 23` and the
 first item `gogood_texte1_manoir`. Two configured Space/`Button_Hit` selections
 advanced through `gogood_texte1_manoir` and `gogood_texte1a_manoir` into model

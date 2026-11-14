@@ -42,7 +42,7 @@ and all evidence remain local; no gameplay work resumed for this housekeeping.
 | Initial music, receiver sound/fade, listener selection and long ordered themes | Integrated: `5b573fd`/`1340390`/`ed7a4f5`/`dc5fe646` as `1f5b7c9`/`dcf30f3`/`f2f3468`/`52cb522` |
 | Typed finite intro calls, source/Rete fields, compiled motion, authored handoff and passive observer | Integrated lead batch, including `8d68004`, `9d93f17`, `6e04acb`, `46f1fdc` |
 | Shared sound output ownership | Integrated `bac48e1`; independent actor traversals share native scripts and waveforms while retaining distinct event/voice dependencies |
-| Optional pickup/barrel primitives and audit | **Unmerged**, `1aa775e67368980153c11fc502d36ee3c64dc219`, docs correction `ed961c7`, clean branch `codex/manor-pickup-barrel-20261008` at `output/worktrees/manor-pickup-barrel-20261008` |
+| Optional pickup/barrel primitives and audit | **Unmerged**, `1aa775e67368980153c11fc502d36ee3c64dc219`, docs correction `ed961c7`, clean branch `codex/manor-pickup-barrel-20261008` at `output/worktrees/manor-pickup-barrel-20261008` (moved 2026-11-13 to `output/retired-development/clone-manor-pickup-barrel-20261008`) |
 | Optional native location title and audit | **Unmerged**, `e9296e88f92940d0e73ac206820e041cacd19181` and `f7dc29d915c57053392d156babf1fb6adf5d7795`, clean branch `codex/location-title-20261008` at `output/worktrees/location-title-20261008` |
 
 The optional pieces are unregistered components, not acceptance of their whole

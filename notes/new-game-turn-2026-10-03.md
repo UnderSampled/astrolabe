@@ -245,7 +245,7 @@ entire emitter preload closure hash-match that passing parser evidence, so
 that parse can be reused. The newly typed opening still requires its first
 fresh native parse before any build. Current release inventory adds exactly
 two pure font normalization tests, retaining all281 old rows for283 total.
-Evidence: `/home/stephen/Documents/Codex/2026-10-03/task-2/ui-font-reload-20261003-r9/report.json`.
+Evidence: `/home/stephen/Documents/Codex/2026-10-03/task-2/ui-font-reload-20261003-r9/report.json` (moved 2026-11-13 to `output/retired-development/codex-2026-10-03-task-2-workspace/ui-font-reload-20261003-r9/report.json`).
 
 The current owned FontFile hash exactly matched the A/B probe's original. The
 parent authorized narrow resource normalization rather than a full level port.

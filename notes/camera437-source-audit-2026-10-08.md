@@ -68,7 +68,7 @@ once from 50 to 51; the Godot support interface moves once from 61 to 62.
    and was not changed here.
 
 The preserved generated control flow is
-`output/worktrees/fork-first-integration-20261008/output/fork-first-newgame-camera-20261008/newgame-camera-20261008/project/generated/hype/levels/manoir/ai/models/fix/437.gd`.
+`output/worktrees/fork-first-integration-20261008/output/fork-first-newgame-camera-20261008/newgame-camera-20261008/project/generated/hype/levels/manoir/ai/models/fix/437.gd` (moved 2026-11-13 to `output/retired-development/fork-first-integration-20261008/_kept-from-pruned/output/fork-first-newgame-camera-20261008/newgame-camera-20261008/project/generated/hype/levels/manoir/ai/models/fix/437.gd`).
 The authored-run evidence is under its sibling
 `.../newgame-camera-20261008/evidence/`; that run predates this getter patch.
 There is no post-patch authored intro/aperture acceptance result in this audit.

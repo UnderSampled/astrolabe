@@ -47,7 +47,7 @@ The native known/null microphone harness passes, checking the authored nonidenti
 
 ## Verification and limits
 
-Checks use an isolated source-only shared-object clone at `output/worktrees/intro-music-source-20261008`, own build/evidence paths (`output/music-target`, `output/music-evidence`), and read the corpus by absolute path. Main, original saves, references and comparison/font work are untouched. No copyrighted assets are committed.
+Checks use an isolated source-only shared-object clone at `output/worktrees/intro-music-source-20261008` (moved 2026-11-13 to `output/retired-development/clone-intro-music-source-20261008`), own build/evidence paths (`output/music-target`, `output/music-evidence`), and read the corpus by absolute path. Main, original saves, references and comparison/font work are untouched. No copyrighted assets are committed.
 
 The focused native test exports real persisted Rete into the maintained Godot support, verifies mixer capture, ordered clips/loop, individual part gain, same-theme/null retention, receiver effects/fade, same-tick AI continuation, and playback after Brain destruction. It has10s syntax and20s behavior deadlines. The initial sandboxed import failed on Godot's ordinary editor listener/settings path; task-owned XDG directories and a narrowly reviewed authorized native check succeeded without disabling settings, sandbox or error checking.
 

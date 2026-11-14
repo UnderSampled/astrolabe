@@ -2,7 +2,7 @@
 
 This worker branch starts at `main` `edb7704`, with source, Cargo target,
 temporary projects and evidence under
-`output/worktrees/intro-armor-camera437-20261008/`. It addresses the two errors
+`output/worktrees/intro-armor-camera437-20261008/` (moved 2026-11-13 to `output/retired-development/intro-armor-camera437-20261008/`). It addresses the two errors
 in `output/integration-resume-20261008/startup-cap-evidence/rendered-engine.log`
 (armor at line 879, mechanics callback at line 1008). It does not accept the
 complete opening, change title/pickup implementations, run Hype, push, or

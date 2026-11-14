@@ -28,7 +28,7 @@ any run; training completion is the blocker.
   released; `HOLDS` prints totals. Logs: `WATCH` (Gogoud, all three
   mannequins, Hype stage flags, open dialogue), `NORMAL`, `KEY`, `SPOT`,
   `SKIP`, `SELECT`, `BOLT` (per-tick crossbow bolts), `MOTION`.
-- Runs: `astrolabe-session-20261102/bot/run.sh` (headless gamescope) and
+- Runs: `astrolabe-session-20261102/bot/run.sh` (moved 2026-11-13 to `output/retired-development/siblings/astrolabe-session-20261102/bot/run.sh`) (headless gamescope) and
   `vrun.sh` (visible window on Stephen's session, real audio, ASTROLABE_PERF=1,
   persistent shader cache).
 

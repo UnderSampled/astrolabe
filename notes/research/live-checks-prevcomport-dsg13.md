@@ -2,7 +2,7 @@
 
 These are Orrery live-memory checks of two AI-parser assumptions added in
 828d6bb. They ran on a private Orrery MCP server (port 18791) over the
-disposable prefix copy `astrolabe-review-20261101/orig/local`. The installed
+disposable prefix copy `astrolabe-review-20261101/orig/local` (moved 2026-11-13 to `output/retired-development/siblings/astrolabe-review-20261101/orig/local`). The installed
 original and pid 1881 were not touched. The manor save was loaded through
 the menu, then `navigate_level brigand` was used. The raw results are in
 kip-zephyr `cache/scratch/live/` (`field7_live.json`, `type13_live.json`,

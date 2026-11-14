@@ -27,7 +27,7 @@ Manor's `iDummy_Load_Manoir_MAD` is `level:/ai/models/334`, attached to
    `i_brigand_dummy_gogood_camera`. This branch contains no `SetGameState`.
 
 Read-only data evidence is model 334 in the schema-48 snapshot under
-`output/worktrees/manor-courtyard-collision-20261008/output/courtyard-trace-20261008/source-rete/`.
+`output/worktrees/manor-courtyard-collision-20261008/output/courtyard-trace-20261008/source-rete/` (moved 2026-11-13 to `output/retired-development/manor-courtyard-collision-20261008/output/courtyard-trace-20261008/source-rete/`).
 Its unsupported fragments retain the camera and waypoint operands; they are
 evidence of the script, not current-schema conversion acceptance. The existing
 schema-42 transition snapshot was a second source-data reference. The existing

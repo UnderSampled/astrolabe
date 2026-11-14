@@ -917,7 +917,7 @@ initial opacity Rust check caught an undefined match variable; the explicit
 185/186 arms corrected it and later checks pass. No engine was run by Sol.
 
 Inventory has its own accepted isolated native gate (13.100s, clean cleanup)
-at `/home/stephen/Documents/Codex/2026-10-03/task-4/astrolabe-inventory/output/inventory-qa-aa14a8e-r1/run/results.json`.
+at `/home/stephen/Documents/Codex/2026-10-03/task-4/astrolabe-inventory/output/inventory-qa-aa14a8e-r1/run/results.json` (moved 2026-11-13 to `output/retired-development/codex-task-4-astrolabe-inventory/output/inventory-qa-aa14a8e-r1/run/results.json`).
 The worker inspected four rendered PNGs: original art/labels/counters are clean;
 the static wheel and Magic's enlarged rings remain presentation limits. This
 gate uses a synthetic actor inventory Resource and does not establish actual
@@ -1049,7 +1049,7 @@ are recorded in `TestResults/hype-armor429-handler-static-proof-sol-20261004.jso
 ### Pause gate review — 2026-10-04
 
 The separate pause worker's native gate at
-`/home/stephen/Documents/Codex/2026-10-03/task-4/astrolabe-pause/output/pause-qa-2047ea0-r1/run/results.json`
+`/home/stephen/Documents/Codex/2026-10-03/task-4/astrolabe-pause/output/pause-qa-2047ea0-r1/run/results.json` (moved 2026-11-13 to `output/retired-development/codex-task-4-astrolabe-pause/output/pause-qa-2047ea0-r1/run/results.json`)
 is **failed**, in 13.369s. Its five syntax checks, pause-only conversion and
 synthetic modal probe exited successfully with clean owned-process cleanup.
 However, the probe logged two leaked ObjectDB instances and one resource still

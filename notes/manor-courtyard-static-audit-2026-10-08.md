@@ -30,7 +30,7 @@ report is resolved, or that all sector/gate behavior is correct.
   `actor_zone_lookup.c`, plus its coverage inventory. Those C bodies concern
   actor-zone queries, not physical-world queries.
 - Existing local source Rete and trace reports under
-  `output/worktrees/manor-courtyard-collision-20261008/output/courtyard-trace-20261008/`.
+  `output/worktrees/manor-courtyard-collision-20261008/output/courtyard-trace-20261008/` (moved 2026-11-13 to `output/retired-development/manor-courtyard-collision-20261008/output/courtyard-trace-20261008/`).
   The cached Rete envelope is schema 48. It was read as historical inspection
   data, not loaded into the current adapter or treated as a current port run.
 

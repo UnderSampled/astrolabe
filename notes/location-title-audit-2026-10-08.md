@@ -98,7 +98,7 @@ the component immediately; repeated run replaces the previous presentation.
 ## Focused evidence
 
 All evidence is local and ignored under
-`output/worktrees/location-title-20261008/output/location-title-evidence/`.
+`output/worktrees/location-title-20261008/output/location-title-evidence/` (moved 2026-11-13 to `output/retired-development/location-title-20261008/output/location-title-evidence/`).
 The worktree has its own Cargo target, temp projects, XDG state, logs and private
 Xvfb display. No original-game or full game/intro run was performed.
 
