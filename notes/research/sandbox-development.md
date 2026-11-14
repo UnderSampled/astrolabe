@@ -33,6 +33,12 @@ Bounded standard-path smoke: `ASTROLABE_SMOKE=new` on the same command exits
 route bot, `original` needs the Zephyrus Wine harness, and its save fixture
 `reference/Savefile_EN.zip` isn't in GitHub. Run individual checks instead.
 
+`tools/test.py` doesn't run here either: it requires cargo-nextest 0.9.145,
+which isn't installed (checked 2026-11-14). `cargo test --locked --lib` runs the
+library unit tests directly (170 pass, 43 need local capabilities and are
+ignored), and `cargo clippy --locked --all-targets -- -D warnings` is clean
+since `9c319d7`.
+
 ## Toolchain
 
 - Guix profile `~/.local/share/astrolabe-dev/profile` from `manifest.scm`,
