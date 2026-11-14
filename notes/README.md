@@ -6,6 +6,11 @@
 
 ## Common records
 
+The [review and working sessions 2026-11-01 to 04](review-and-sessions-2026-11-01.md)
+records the 2026-11-01 regression review, the Cond123 dead-player root cause,
+milestone 2/3 progress, frame-rate and load causes, take/replay divergences
+and Stephen's reported bugs, as a dated log.
+
 The [audio request scope and completion handoff](audio-channel-semantics-2026-10-09.md)
 records source module isolation, deferred speech completion, entrance-gate loop
 cue evidence, untranslated mixer contracts and prepared Luna validation.
@@ -168,3 +173,29 @@ The [Manor training static implementation](manor-training-static-2026-10-08.md)
 records mannequin action sequences, progression dependencies, native pursuit,
 activation and camera reset, and the remaining runtime verification limits.
 Start with the [[notes/implementation-progress|implementation report]] for current demonstrated coverage. Open work is tracked in the [[notes/godot-gameplay-plan|Godot gameplay plan]] and [[notes/realtime-comparison-plan|live comparison plan]]. The [[notes/orrery-live-session-2026-09-23|live Orrery session]], [[notes/behavior-suite-2026-09-23|movement BDD checkpoint]], [[notes/godot-movement-bdd-2026-09-23|Godot movement continuation]], [[notes/camera-research-2026-09-24|deferred camera research]], and [[notes/environment-fog-evidence|fog evidence]] preserve dated observations; the [hidden-cheat investigation](hype-cheat-exploration-2026-09-12.md) and [cheat-save experiment](cheat-save-experiment-2026-09-24.md) record source-game tests. [[notes/testing-history|Testing checkpoints]] retain earlier suite results. Topic-specific [[notes/texture-validation-2026-09-12|texture timings]], [[notes/material-transparency-evidence|pixel comparisons]], and [[notes/scene-hierarchy-checkpoint|scene hierarchy status]] preserve detailed evidence that changes over time. Material inherited from retired approaches is indexed under [`historical/`](historical/), including the [historical-note index](historical/README.md).
+
+## Local evidence index
+
+These git-ignored local artifacts support specific notes. They were gathered on
+2026-11-13 from retired development worktrees, clones and scratch
+directories, and organized under the canonical checkout. Each is listed with the
+feature it supports, the citing record and its origin. The full per-file sha256
+manifest is `output/retired-development/MANIFEST.sha256`. Retirement details
+are in [development-copy retirement](research/zephyrus-devcopy-retirement-2026-11-13.md).
+
+| Feature | Evidence (local, ignored) | Cited by | Origin |
+|---|---|---|---|
+| Intro camera 437 | `output/retired-development/fork-first-integration-20261008/_kept-from-pruned/output/fork-first-newgame-camera-20261008/newgame-camera-20261008/project/generated/hype/levels/manoir/ai/models/fix/437.gd` | [camera437 source audit](camera437-source-audit-2026-10-08.md) | worktree, branch `codex/fork-first-integration-20261008` |
+| Fork-first New Game camera | `output/retired-development/fork-first-integration-20261008/output/fork-first-newgame-camera-20261008/` (`final-interface65-raw343-20261008/evidence/intro-attempt-8/` and siblings) | [fork-first integration](fork-first-integration-2026-10-08.md) | same worktree |
+| Intro armor camera bindings | `output/retired-development/intro-armor-camera437-20261008/` | [intro armor camera bindings](intro-armor-camera-bindings-2026-10-08.md) | worktree, branch `codex/intro-armor-camera437-20261008` |
+| Location title | `output/retired-development/location-title-20261008/output/location-title-evidence/` | [location title audit](location-title-audit-2026-10-08.md) | worktree, branch `codex/location-title-20261008` |
+| Manor courtyard and tunnel | `output/retired-development/manor-courtyard-collision-20261008/output/courtyard-trace-20261008/` (`source-rete/`) | [courtyard audit](manor-courtyard-static-audit-2026-10-08.md), [tunnel](manor-tunnel-static-2026-10-08.md) | worktree, branch `codex/manor-courtyard-collision-20261008` |
+| Intro music | `output/retired-development/clone-intro-music-source-20261008/output/music-evidence/` | [intro music source](intro-music-source-2026-10-08.md) | clone; refs under `refs/keep/astrolabe-retired-20261113/clone-intro-music-source-20261008/` |
+| Manor pickup/barrel | `output/retired-development/clone-manor-pickup-barrel-20261008/output/evidence/` | [intro integration wrap-up](intro-integration-wrapup-2026-10-08.md) | clone; refs and stash under `refs/keep/astrolabe-retired-20261113/clone-manor-pickup-barrel-20261008/` |
+| Main menu QA | `output/retired-development/codex-task-4-astrolabe-menu/output/menu-qa-2133a89-r1/run/` | [main menu](main-menu-2026-10-03.md) | Codex worktree, branch `ui/main-menu-fidelity` |
+| Inventory and pause QA | `output/retired-development/codex-task-4-astrolabe-inventory/output/inventory-qa-aa14a8e-r1/run/results.json`, `output/retired-development/codex-task-4-astrolabe-pause/output/pause-qa-2047ea0-r1/run/results.json` | [cinematic opening source](cinematic-opening-source-2026-10-03.md) | Codex worktrees, branches `ui/inventory`, `ui/pause-menu` |
+| UI font reload | `output/retired-development/codex-2026-10-03-task-2-workspace/ui-font-reload-20261003-r9/report.json` | [New Game turn](new-game-turn-2026-10-03.md) | Codex task-2 workspace (`ui/font-cache-load-order`) |
+| Live checks (prevcomport, DSG13) | `output/retired-development/siblings/astrolabe-review-20261101/orig/local/` (run configuration and `orrery-runs/`; its prefix copy was disposable and removed, with saves kept under `_kept-from-pruned/`) | [live checks](research/live-checks-prevcomport-dsg13.md) | review scratch directory |
+| Route bot (paused) | `output/retired-development/siblings/astrolabe-session-20261102/bot/` | [route-bot state](research/route-bot-state.md) | session scratch directory; inactive |
+| Session takes, replays and analyses | `output/retired-development/siblings/astrolabe-session-20261102/` | [review and sessions](review-and-sessions-2026-11-01.md) | session scratch directory |
+| Original-engine save slots | `reference/save-fixtures/` | [reference README](../reference/README.md#additional-local-save-fixtures) | see the reference README |

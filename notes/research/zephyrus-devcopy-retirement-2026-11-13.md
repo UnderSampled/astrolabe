@@ -318,3 +318,78 @@ Fourteen notes citations of moved evidence now carry an inline
 - The removed apparent bytes were far larger than this, because btrfs
   reflink-shared extents are only freed when every referencing copy is gone.
   The kept TestResults, saves, takes and Orrery evidence still share extents.
+
+## Integration pass (Stephen: bring material usefully into the project)
+
+### Source: assessed, none needed merging
+
+Every preserved source delta was compared, line by line, against current
+`main` (interface 101, schema 75):
+
+- **`b56a354` armor/AI:** all of it is already in `main` (accepted).
+- **Intro-camera clone commits:** superseded (accepted).
+- **`new-game-load-game` WIP:** its residual item-0 balance and
+  settings/controls lines are implemented in `main` in a later form
+  (`item_zero_balance_preserves_an_explicit_zero`, `4b37199` Controls page).
+- **`manor-pickup-barrel` stash** (interface 73, schema 56): `main` has the
+  same AI ops (5,38)/(5,40) as `WaitBoolean`/`WaitInteger`, plus
+  `DisplayPickup`, `SetStockCount`, picking bounds and contact sectors.
+- **Review `tree/` diff:** its optional Cond123 operand is in `main` as
+  `ActionFinished(Option)` (`12a23f7`).
+- **`hitch`/`regen-godot` `.gd` edits:** temporary profiling counters on older
+  code, whose fixes are in `main`.
+- **`c11dc5e` testkit crate:** superseded by Orrery (`392e66a`).
+
+So no source commit and no `cargo check` this pass. The `--aim` WIP and the
+C# spike stay archived and inactive.
+
+### Research folded into maintained docs and notes
+
+- **`notes/hype-publication-evidence.md`:** gained a "Checkpoint findings
+  restored from 2026-09-21" section with the three sections that only existed
+  in the unmerged `c11dc5e`: the stopped local actor-guard diagnostic,
+  capture-local identity and lifetime, and the post-gameplay raw transform
+  profile. Provenance and the testkit-to-Orrery caveat are included.
+- **`notes/review-and-sessions-2026-11-01.md`:** the 2026-11-01 to 11-04
+  review/session log, previously only at `~/Projects/astrolabe-review-20261101.md`
+  with none of its 164 substantive lines in `notes/` or `docs/`, is now a dated
+  record. It is linked from `notes/README.md` and `notes/remaining-work.md`.
+- **`docs/astrolabe/godot-project.md`:** gained "Measured loading and
+  frame-time costs", a cause/resolution table plus the remaining Load Game cost
+  breakdown from those sessions. Every cited fix commit is in `main`.
+
+### Fixtures usable through existing commands
+
+- `reference/save-fixtures/` (new git-ignore rule) holds the three unique
+  original-engine slots, hash-deduplicated from 25 recovered slot copies.
+  Every other copy was `Savefile_EN.zip`'s `SaveGame0`.
+- Each fixture was imported with the existing
+  `astrolabe import-save … --output <scratch>`. The canonical
+  `godot/game/saves` was checked unchanged afterwards.
+- Results:
+  - **Brigand slot:** decodes as level `brigand`, with no Godot state yet.
+  - **Both Manor slots:** restore in the Godot route.
+- They are documented in `reference/README.md` under "Additional local save
+  fixtures". The gate and tests are not rewired, so no behavior changed.
+
+### Evidence organized by feature
+
+- `notes/README.md` now has a "Local evidence index": a feature → local
+  evidence path → citing note → origin branch table for every cited artifact.
+  The paths were checked to exist.
+- The 14 inline "moved 2026-11-13" pointers from the previous pass remain.
+
+### Not integrated, and why
+
+- **Readable-C reference:** already migrated into hype-decomp, whose
+  `evidence/migration-summary.json` names the old worktree as
+  `original_artifact_root` (now under `output/retired-development/`).
+  hype-decomp was left untouched.
+- **Uncited run outputs** (worktree TestResults, supervisor logs, converted
+  Rete and texture dumps such as `hud-artwork/evidence` and
+  `raw237…/material-inspection`, Codex d927 TestResults, spike run logs): kept
+  as provenance in `output/retired-development/` under its manifest. They
+  support no maintained claim, and the Rete and texture dumps are regenerable
+  from `disc/`.
+
+No copies were left to retire.
