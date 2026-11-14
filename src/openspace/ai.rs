@@ -1252,6 +1252,8 @@ impl Parser<'_> {
                 (5, 6) => Statement::WaitEndOfAction,
                 (5, 61) => Statement::WaitEndOfFade,
                 (5, 8) => Statement::WaitEndOfAnimation,
+                (5, 7) => Statement::WaitEndOfActionOf(self.expression(indent + 1)?),
+                (5, 9) => Statement::WaitEndOfAnimationOf(self.expression(indent + 1)?),
                 (4, 127) => {
                     let (operand, child) = self.take(indent + 1)?;
                     ensure!(child.kind == 34, "sound request lacks sound operand");
@@ -1845,20 +1847,24 @@ impl Parser<'_> {
                         Expression::ActorLocalDistance {
                             receiver,
                             target,
-                            vertical: false,
+                            axes: LocalAxes::XY,
                         }
                     }
-                    Expression::ActorLocalDistance {
-                        target, vertical, ..
-                    } => Expression::ActorLocalDistance {
+                    Expression::ActorLocalDistance { target, axes, .. } => {
+                        Expression::ActorLocalDistance {
+                            receiver,
+                            target,
+                            axes,
+                        }
+                    }
+                    Expression::PointBesidePerso {
+                        side,
+                        point,
+                        threshold,
+                        ..
+                    } => Expression::PointBesidePerso {
                         receiver,
-                        target,
-                        vertical,
-                    },
-                    Expression::IsAbovePerso {
-                        point, threshold, ..
-                    } => Expression::IsAbovePerso {
-                        receiver,
+                        side,
                         point,
                         threshold,
                     },
@@ -2081,10 +2087,14 @@ impl Parser<'_> {
                 };
                 Expression::ActorLocalSourceXYDistance(Box::new(target))
             }
-            (3, 7) => Expression::ActorLocalDistance {
+            (3, 5..=7) => Expression::ActorLocalDistance {
                 receiver: ActorTarget::Keyword(ActorKeyword::SelfActor),
                 target: Box::new(self.expression(indent + 1)?),
-                vertical: true,
+                axes: match id {
+                    5 => LocalAxes::X,
+                    6 => LocalAxes::Y,
+                    _ => LocalAxes::Z,
+                },
             },
             (3, 13) => Expression::DistanceToPosition {
                 receiver: None,
@@ -2094,8 +2104,9 @@ impl Parser<'_> {
                 receiver: ActorTarget::Keyword(ActorKeyword::SelfActor),
                 target: Box::new(self.expression(indent + 1)?),
             },
-            (1, 98) => Expression::IsAbovePerso {
+            (1, 94..=99) => Expression::PointBesidePerso {
                 receiver: ActorTarget::Keyword(ActorKeyword::SelfActor),
+                side: RelativeSide::from_condition(id).expect("conditions 94 to 99"),
                 point: Box::new(self.expression(indent + 1)?),
                 threshold: Box::new(self.expression(indent + 1)?),
             },
@@ -2303,6 +2314,10 @@ impl Parser<'_> {
             (3, 153 | 174) => Expression::CollideNormal { ground: id == 174 },
             (3, 195) => Expression::GameState,
             (3, 27) => Expression::RandomInt {
+                lower: Box::new(self.expression(indent + 1)?),
+                upper: Box::new(self.expression(indent + 1)?),
+            },
+            (3, 28) => Expression::RandomReal {
                 lower: Box::new(self.expression(indent + 1)?),
                 upper: Box::new(self.expression(indent + 1)?),
             },
@@ -3312,6 +3327,14 @@ impl Writer<'_> {
                 Statement::WaitEndOfAction => self.node(5, 6, indent),
                 Statement::WaitEndOfFade => self.node(5, 61, indent),
                 Statement::WaitEndOfAnimation => self.node(5, 8, indent),
+                Statement::WaitEndOfActionOf(actor) => {
+                    self.node(5, 7, indent);
+                    self.expression(actor, indent + 1)?;
+                }
+                Statement::WaitEndOfAnimationOf(actor) => {
+                    self.node(5, 9, indent);
+                    self.expression(actor, indent + 1)?;
+                }
                 Statement::Sound { event } => {
                     self.node(4, 127, indent);
                     let handle = self
@@ -3599,7 +3622,7 @@ impl Writer<'_> {
             Expression::ActorLocalDistance {
                 receiver,
                 target,
-                vertical,
+                axes,
             } => {
                 let inner = if *receiver == ActorTarget::Keyword(ActorKeyword::SelfActor) {
                     indent
@@ -3608,11 +3631,12 @@ impl Writer<'_> {
                     self.expression(&Expression::Actor(receiver.clone()), indent + 1)?;
                     indent + 1
                 };
-                self.node(3, if *vertical { 7 } else { 8 }, inner);
+                self.node(3, axes.function(), inner);
                 self.expression(target, inner + 1)?;
             }
-            Expression::IsAbovePerso {
+            Expression::PointBesidePerso {
                 receiver,
+                side,
                 point,
                 threshold,
             } => {
@@ -3623,7 +3647,7 @@ impl Writer<'_> {
                     self.expression(&Expression::Actor(receiver.clone()), indent + 1)?;
                     indent + 1
                 };
-                self.node(1, 98, inner);
+                self.node(1, side.condition(), inner);
                 self.expression(point, inner + 1)?;
                 self.expression(threshold, inner + 1)?;
             }
@@ -4254,6 +4278,11 @@ impl Writer<'_> {
                 self.expression(lower, indent + 1)?;
                 self.expression(upper, indent + 1)?;
             }
+            Expression::RandomReal { lower, upper } => {
+                self.node(3, 28, indent);
+                self.expression(lower, indent + 1)?;
+                self.expression(upper, indent + 1)?;
+            }
             Expression::Compare {
                 operation,
                 left,
@@ -4848,6 +4877,96 @@ mod partial_tests {
             }
         ));
         assert_eq!(codec.write(&script)?, bytes);
+        Ok(())
+    }
+
+    #[test]
+    fn relative_side_axis_distance_and_random_real_reconstruct() -> Result<()> {
+        // dsg 0 = Func_RandomReal(1, 2); dsg 0 = Func_DistanceXToPerso(MainActor);
+        // dsg 0 = Func_DistanceYToPerso(MainActor).
+        let (codec, bytes) = partial(&[
+            (2, 11, 1),
+            (11, 0, 2),
+            (3, 28, 2),
+            (12, 1, 3),
+            (12, 2, 3),
+            (2, 11, 1),
+            (11, 0, 2),
+            (3, 5, 2),
+            (0, 5, 3),
+            (2, 11, 1),
+            (11, 0, 2),
+            (3, 6, 2),
+            (0, 5, 3),
+            (8, 0, 0),
+        ]);
+        let script = codec.read(&bytes)?;
+        assert!(script.unsupported_fragments().is_empty());
+        let values: Vec<&Expression> = script
+            .statements
+            .iter()
+            .map(|statement| match statement {
+                Statement::Assign { value, .. } => value,
+                other => panic!("not an assignment: {other:?}"),
+            })
+            .collect();
+        assert!(matches!(values[0], Expression::RandomReal { .. }));
+        assert!(matches!(
+            values[1],
+            Expression::ActorLocalDistance {
+                axes: LocalAxes::X,
+                ..
+            }
+        ));
+        assert!(matches!(
+            values[2],
+            Expression::ActorLocalDistance {
+                axes: LocalAxes::Y,
+                ..
+            }
+        ));
+        assert_eq!(codec.write(&script)?, bytes);
+        // Metas 7 and 9 wait on a captured actor operand.
+        let (codec, bytes) = partial(&[(5, 7, 1), (0, 5, 2), (5, 9, 1), (0, 5, 2), (8, 0, 0)]);
+        let script = codec.read(&bytes)?;
+        assert!(matches!(
+            script.statements[..],
+            [
+                Statement::WaitEndOfActionOf(_),
+                Statement::WaitEndOfAnimationOf(_)
+            ]
+        ));
+        assert_eq!(codec.write(&script)?, bytes);
+        // Conditions 94 to 99 share one handler (00534fc0): point, threshold.
+        for (id, side) in [
+            (94, RelativeSide::Left),
+            (95, RelativeSide::Right),
+            (96, RelativeSide::Behind),
+            (97, RelativeSide::InFront),
+            (98, RelativeSide::Above),
+            (99, RelativeSide::Below),
+        ] {
+            let (codec, bytes) = partial(&[
+                (0, 0, 1),
+                (1, id, 2),
+                (11, 2, 3),
+                (12, 3, 3),
+                (0, 1, 1),
+                (2, 11, 2),
+                (11, 0, 3),
+                (12, 9, 3),
+                (8, 0, 0),
+            ]);
+            let script = codec.read(&bytes)?;
+            let Statement::If { condition, .. } = &script.statements[0] else {
+                panic!("lost branch")
+            };
+            assert!(
+                matches!(condition, Expression::PointBesidePerso { side: found, .. } if *found == side),
+                "condition {id}: {condition:?}"
+            );
+            assert_eq!(codec.write(&script)?, bytes);
+        }
         Ok(())
     }
 

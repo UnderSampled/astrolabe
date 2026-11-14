@@ -1122,6 +1122,7 @@ fn needs_guard(e: &Expression, model: &AiModel) -> bool {
         | Expression::WaypointSphereContains { .. }
         | Expression::CollidePersoTypeZdeWithPersoTypeZde { .. }
         | Expression::RandomInt { .. }
+        | Expression::RandomReal { .. }
         | Expression::ActorInSector { .. }
         | Expression::SectorReference(Some(_))
         | Expression::CollideWithNothing
@@ -1158,7 +1159,7 @@ fn needs_guard(e: &Expression, model: &AiModel) -> bool {
         | Expression::PositionFacingAngle { .. }
         | Expression::ActorLocalSourceXYDistance(_)
         | Expression::ActorLocalDistance { .. }
-        | Expression::IsAbovePerso { .. }
+        | Expression::PointBesidePerso { .. }
         | Expression::ActorPositionField(_)
         | Expression::ActorSightingField(_)
         | Expression::ActorHitPoints(_)
@@ -1564,17 +1565,21 @@ fn guarded_expression(
                 out,
                 "{pad}var spatial_target_{id}: Variant = {target}\n{pad}if not is_instance_valid(spatial_receiver_{id}) or not spatial_receiver_{id}.is_inside_tree() or not (spatial_target_{id} is Node3D) or not is_instance_valid(spatial_target_{id}) or not spatial_target_{id}.is_inside_tree():\n{pad}    fail_unsupported(\"Local distance needs positioned actors\")\n{pad}    {exit}"
             )?;
-            let method = if matches!(e, Expression::ActorRelativeZ { .. }) {
-                "relative_z"
-            } else if matches!(e, Expression::ActorLocalDistance { vertical: true, .. }) {
-                "distance_z"
-            } else {
-                "distance_xy"
+            let method = match e {
+                Expression::ActorRelativeZ { .. } => "relative_z",
+                Expression::ActorLocalDistance { axes, .. } => match axes {
+                    LocalAxes::X => "distance_x",
+                    LocalAxes::Y => "distance_y",
+                    LocalAxes::Z => "distance_z",
+                    LocalAxes::XY => "distance_xy",
+                },
+                _ => "distance_xy",
             };
             format!("NativeContactPickup.{method}(spatial_receiver_{id}, spatial_target_{id})")
         }
-        Expression::IsAbovePerso {
+        Expression::PointBesidePerso {
             receiver,
+            side,
             point,
             threshold,
         } => {
@@ -1582,14 +1587,23 @@ fn guarded_expression(
             flow.local += 1;
             writeln!(
                 out,
-                "{pad}var above_receiver_{id}: Node3D = {}\n{pad}if not is_instance_valid(above_receiver_{id}) or not above_receiver_{id}.has_method(\"source_picking_center\") or not above_receiver_{id}.is_inside_tree():\n{pad}    fail_unsupported(\"IsAbove needs a bound picking center\")\n{pad}    {exit}",
+                "{pad}var beside_receiver_{id}: Node3D = {}\n{pad}if not is_instance_valid(beside_receiver_{id}) or not beside_receiver_{id}.has_method(\"source_picking_center\") or not beside_receiver_{id}.is_inside_tree():\n{pad}    fail_unsupported(\"Relative side test needs a bound picking center\")\n{pad}    {exit}",
                 actor_target_code(receiver)
             )?;
             let point = guarded_expression(out, point, model, depth, flow)?;
-            writeln!(out, "{pad}var above_point_{id}: Vector3 = {point}")?;
+            writeln!(out, "{pad}var beside_point_{id}: Vector3 = {point}")?;
             let threshold = guarded_expression(out, threshold, model, depth, flow)?;
+            // 00534fc0: source axis X, Y or Z and which sign of it is the side.
+            let (axis, positive) = match side {
+                RelativeSide::Left => (0, true),
+                RelativeSide::Right => (0, false),
+                RelativeSide::Behind => (1, true),
+                RelativeSide::InFront => (1, false),
+                RelativeSide::Above => (2, true),
+                RelativeSide::Below => (2, false),
+            };
             format!(
-                "NativeContactPickup.is_above(above_receiver_{id}, Vector3(above_point_{id}.x, above_point_{id}.z, -above_point_{id}.y), float({threshold}), above_receiver_{id}.source_picking_center())"
+                "NativeContactPickup.is_beside(beside_receiver_{id}, Vector3(beside_point_{id}.x, beside_point_{id}.z, -beside_point_{id}.y), float({threshold}), beside_receiver_{id}.source_picking_center(), {axis}, {positive})"
             )
         }
         Expression::Sine(value) | Expression::Cosine(value) => {
@@ -2104,6 +2118,20 @@ fn guarded_expression(
                 "(random_lower_{id} + int(randf() * float(random_upper_{id} - random_lower_{id})))"
             )
         }
+        Expression::RandomReal { lower, upper } => {
+            let lower = guarded_expression(out, lower, model, depth, flow)?;
+            let upper = guarded_expression(out, upper, model, depth, flow)?;
+            let id = flow.local;
+            flow.local += 1;
+            writeln!(
+                out,
+                "{pad}var random_lower_{id} := float({lower})\n{pad}var random_upper_{id} := float({upper})"
+            )?;
+            // Native RNG with the original's distribution. 004c5930 returns
+            // lower + (upper - lower) * table[i] / MAX with table values from 0
+            // to MAX (004c5700), so both ends can occur.
+            format!("randf_range(random_lower_{id}, random_upper_{id})")
+        }
         Expression::InventoryQuantity(item) => format!(
             "character().source_inventory_quantity(int({}))",
             guarded_expression(out, item, model, depth, flow)?
@@ -2495,7 +2523,7 @@ fn expression(e: &Expression, model: &AiModel) -> Result<String> {
         | Expression::PositionFacingAngle { .. }
         | Expression::ActorLocalSourceXYDistance(_)
         | Expression::ActorLocalDistance { .. }
-        | Expression::IsAbovePerso { .. }
+        | Expression::PointBesidePerso { .. }
         | Expression::ActorPositionField(_)
         | Expression::ActorSightingField(_)
         | Expression::ActorHitPoints(_)
@@ -2583,8 +2611,8 @@ fn expression(e: &Expression, model: &AiModel) -> Result<String> {
             )
         }
         Expression::SelfSighting => "character().source_sighting()".into(),
-        Expression::RandomInt { .. } => {
-            anyhow::bail!("Func_RandomInt binds its operands and requires guarded compilation")
+        Expression::RandomInt { .. } | Expression::RandomReal { .. } => {
+            anyhow::bail!("random functions bind their operands and require guarded compilation")
         }
         Expression::Multiply(a, b) => format!(
             "(float({}) * float({}))",
@@ -2719,6 +2747,18 @@ fn blocking(
     } else {
         None
     };
+    if let Statement::WaitEndOfActionOf(actor) | Statement::WaitEndOfAnimationOf(actor) = statement {
+        // The source captures the operand once and dereferences it each update.
+        let value = guarded_expression(out, actor, model, depth, flow)?;
+        writeln!(
+            out,
+            "{pad}var wait_actor_{id}: Variant = {value}\n{pad}if not (wait_actor_{id} is Node) or not is_instance_valid(wait_actor_{id}) or not wait_actor_{id}.has_method(\"source_action_completed\"):\n{pad}    fail_unsupported({})\n{pad}    {exit}",
+            quoted(&format!(
+                "{} requires a captured native actor to wait on",
+                model.path
+            ))
+        )?;
+    }
     if let Statement::GoToWaypoint { waypoint } = statement {
         let value = guarded_expression(out, waypoint, model, depth, flow)?;
         writeln!(out, "{pad}var request_waypoint_{id}: Variant = {value}")?;
@@ -2914,6 +2954,13 @@ fn blocking(
         Statement::WaitEndOfAction => "character().source_action_completed()".into(),
         Statement::WaitEndOfFade => format!("not bool(fade_busy_{id})"),
         Statement::WaitEndOfAnimation => "character().animation_complete".into(),
+        // A captured actor freed during the wait ends it rather than erroring.
+        Statement::WaitEndOfActionOf(_) => format!(
+            "not is_instance_valid(wait_actor_{id}) or wait_actor_{id}.source_action_completed()"
+        ),
+        Statement::WaitEndOfAnimationOf(_) => format!(
+            "not is_instance_valid(wait_actor_{id}) or wait_actor_{id}.animation_complete"
+        ),
         _ => unreachable!("nonblocking statement"),
     };
     writeln!(out, "{pad}    while active_{group}(token):")?;
@@ -4740,7 +4787,9 @@ fn statements(
             | Statement::ExecuteActionAndGenerateObject { .. }
             | Statement::WaitEndOfAction
             | Statement::WaitEndOfFade
-            | Statement::WaitEndOfAnimation => {
+            | Statement::WaitEndOfAnimation
+            | Statement::WaitEndOfActionOf(_)
+            | Statement::WaitEndOfAnimationOf(_) => {
                 blocking(out, statement, model, depth, flow)?;
             }
             Statement::ChangeBehavior {

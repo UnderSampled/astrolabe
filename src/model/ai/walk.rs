@@ -105,6 +105,8 @@ impl<'a> Iterator for AstWalk<'a> {
                 | Statement::SetLaserPointerFlyMode(value)
                 | Statement::SetTransparency(value)
                 | Statement::RestoreHitPointsToInit { actor: value }
+                | Statement::WaitEndOfActionOf(value)
+                | Statement::WaitEndOfAnimationOf(value)
                 | Statement::ChangeCapabilities { mask: value, .. }
                 | Statement::SetGameState(value)
                 | Statement::SetFadeTexture(value)
@@ -425,7 +427,7 @@ impl<'a> Iterator for AstWalk<'a> {
                 Expression::DistanceToWaypoint { waypoint, .. } => {
                     self.expressions(child_depth, &[waypoint]);
                 }
-                Expression::IsAbovePerso {
+                Expression::PointBesidePerso {
                     point, threshold, ..
                 } => self.expressions(child_depth, &[point, threshold]),
                 Expression::Vector(values) => {
@@ -462,6 +464,10 @@ impl<'a> Iterator for AstWalk<'a> {
                     value: right,
                 }
                 | Expression::RandomInt {
+                    lower: left,
+                    upper: right,
+                }
+                | Expression::RandomReal {
                     lower: left,
                     upper: right,
                 }

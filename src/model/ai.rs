@@ -697,6 +697,13 @@ pub enum Statement {
     /// Meta61 waits for the shared fade direction to become idle.
     WaitEndOfFade,
     WaitEndOfAnimation,
+    /// Action_WaitEndOfActionPerso (meta 7, update 0054a320): the actor operand
+    /// is captured once (00522a50), and each update asks that actor's own
+    /// action-completion test (00436000) through the meta 6 update.
+    WaitEndOfActionOf(Expression),
+    /// Action_WaitEndOfAnimPerso (meta 9, update 0054a3f0): the same capture,
+    /// asking the actor's animation-completion test (00436040).
+    WaitEndOfAnimationOf(Expression),
     Sound {
         event: Option<SoundEventLink>,
     },
@@ -1071,15 +1078,31 @@ pub enum Expression {
     /// helper, whose selector 3 computes XY. Keep this behavior named from the
     /// handler and preserve the API-name mismatch in source evidence.
     ActorLocalSourceXYDistance(Box<Expression>),
+    /// Func_DistanceXToPerso, YToPerso, ZToPerso and the Ultra form of row 8
+    /// (00537920, 005379a0, 00537a20, 00537aa0): the receiver's translation
+    /// minus the target's, in the target's local frame (0052ea00 without the
+    /// 0x80 centre flag), projected on the selected axes (0052e910). The
+    /// single-axis wrappers return its absolute value.
     ActorLocalDistance {
         receiver: ActorTarget,
         target: Box<Expression>,
-        vertical: bool,
+        axes: LocalAxes,
     },
-    IsAbovePerso {
+    /// Cond_IsAtLeftOfPerso .. Cond_IsBelowPerso (94 to 99, one handler,
+    /// 00534fc0): a world point relative to the receiver's centre point
+    /// (0052ead0 with the 0x80 flag), in the receiver's local frame.
+    PointBesidePerso {
         receiver: ActorTarget,
+        side: RelativeSide,
         point: Box<Expression>,
         threshold: Box<Expression>,
+    },
+    /// Func_RandomReal (00538450 -> RND_fn_xGetRealRandomValue 004c5930):
+    /// minimum + (maximum - minimum) * sample / table maximum, both ends
+    /// included. Non-real operands convert through FILD.
+    RandomReal {
+        lower: Box<Expression>,
+        upper: Box<Expression>,
     },
     ActorPositionField(ActorTarget),
     /// Operator_Dot selecting the source Perso sighting field.
@@ -1177,6 +1200,52 @@ pub enum Expression {
     And(Box<Expression>, Box<Expression>),
     Or(Box<Expression>, Box<Expression>),
     Not(Box<Expression>),
+}
+/// Source-local axes of an actor-to-actor distance. Source Z is up.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum LocalAxes {
+    X,
+    Y,
+    Z,
+    XY,
+}
+impl LocalAxes {
+    /// Function-table row of the handler that projects these axes.
+    pub fn function(self) -> u32 {
+        match self {
+            Self::X => 5,
+            Self::Y => 6,
+            Self::Z => 7,
+            Self::XY => 8,
+        }
+    }
+}
+/// The side tested by conditions 94 to 99. 00534fc0 selects the local axis and
+/// its sign: left +X, right -X, behind +Y, in front -Y, above +Z, below -Z.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum RelativeSide {
+    Left,
+    Right,
+    Behind,
+    InFront,
+    Above,
+    Below,
+}
+impl RelativeSide {
+    pub fn condition(self) -> u32 {
+        94 + self as u32
+    }
+    pub fn from_condition(id: u32) -> Option<Self> {
+        Some(match id {
+            94 => Self::Left,
+            95 => Self::Right,
+            96 => Self::Behind,
+            97 => Self::InFront,
+            98 => Self::Above,
+            99 => Self::Below,
+            _ => return None,
+        })
+    }
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum ActorKeyword {
@@ -1429,7 +1498,7 @@ impl Content for AiModel {
                     receiver: Some(ActorTarget::Variable(index)),
                     ..
                 }
-                | Expression::IsAbovePerso {
+                | Expression::PointBesidePerso {
                     receiver: ActorTarget::Variable(index),
                     ..
                 } => Some(*index),
@@ -1941,10 +2010,11 @@ impl Script {
                     }
                     expression(point, variables, depth + 1, count)?;
                 }
-                Expression::IsAbovePerso {
+                Expression::PointBesidePerso {
                     receiver,
                     point,
                     threshold,
+                    ..
                 } => {
                     if let ActorTarget::Variable(variable) = receiver {
                         ensure!(
@@ -2076,6 +2146,10 @@ impl Script {
                     duration: right,
                 }
                 | Expression::RandomInt {
+                    lower: left,
+                    upper: right,
+                }
+                | Expression::RandomReal {
                     lower: left,
                     upper: right,
                 }
@@ -2294,6 +2368,8 @@ impl Script {
                     | Statement::SetMagicPointsMaximum(index)
                     | Statement::SelectArmor(index)
                     | Statement::SetArmorResistance(index)
+                    | Statement::WaitEndOfActionOf(index)
+                    | Statement::WaitEndOfAnimationOf(index)
                     | Statement::RestoreHitPointsToInit { actor: index } => {
                         expression(index, variables, depth + 1, count)?
                     }

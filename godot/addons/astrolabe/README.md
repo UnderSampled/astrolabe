@@ -246,7 +246,11 @@ manor behavior fixture restores inventory values observed in the supplied
 English save; exported content does not hardcode those values.
 `character/contact_pickup.gd` evaluates picking-center distances in an explicit
 native inverse frame. This is a deterministic adaptation of the original's
-undefined scratch flag, with no claim of numeric parity. `Cond28` reads the
+undefined scratch flag, with no claim of numeric parity. `distance_x`,
+`distance_y`, `distance_z` and `distance_xy` are the target-local actor
+distances of functions 5 to 8; `is_beside` is the one handler behind
+conditions 94 to 99 (left, right, behind, in front, above, below), given the
+source axis and its sign. `Cond28` reads the
 selected native ZDE, prioritizes target ZDE over physical model shapes, and
 requires every specified low-16 material bit on the actual contact. Native
 intersection queries are capped at 4096; their ordering remains an adaptation.
