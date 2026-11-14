@@ -97,6 +97,32 @@ Use another carefully chosen save or a targeted process-memory harness only when
 
 **Raymap** provides another parser and visual reference. Its [web version](https://raym.app/) has been useful to the user, who expects local OpenSpace level loading may also be possible. An implementation-time probe opened the local WebGL shell but both the local-data and documented Hype route failed with `GAMEDATABIN folder doesn't exist`. Its FileSystem has a hardcoded remote data-server prefix; local symlinks alone did not route data loading locally. Verify support for loading the particular generated files before relying on it as an export test. The ignored `raymap-webgl/` snapshot described below is a possible local workflow. The user does not use the Unity Editor: use the web viewer or existing source references without making a Unity installation necessary. Raymap is the practical backup when original-engine tests cannot run. Use engine/decompilation-informed expectations for gameplay beyond viewer coverage and report the remaining verification gaps; do not make an engine run a prerequisite for every feature.
 
+### Additional local save fixtures
+
+`reference/save-fixtures/` (git-ignored) holds three further original-engine
+`SaveGameN` slots, recovered on 2026-11-13 from retired development copies.
+Each was hash-deduplicated against `Savefile_EN.zip`'s `SaveGame0` and against
+the others. Like the supplied archive, they are private game saves: keep them
+out of git and never write them into the installation. Each slot imports
+through the existing command, run with an explicit scratch `--output` so it
+does not replace `godot/game/saves`:
+
+```sh
+./target/release/astrolabe import-save reference/save-fixtures/<name>/SaveGameN \
+  --game disc --profile hype-pc-english-supplied-save --output <scratch-dir>
+```
+
+| Fixture | Slot sha256 prefix (sorted `.sav` list) | Members | Import result on 2026-11-13 | Origin |
+|---|---|---|---|---|
+| `brigand-reached-20261104/SaveGame1` | `2a52e866349dfdd7` | `brigand.sav`, `General*.sav`, `Level000.sav`, `manoir.sav` | current level `brigand`, 6 fields restored, 5 not restored; **no Godot state yet** (the Load Game route restores Manoir only) | original-game prefix copy used by the 2026-11-04 brigand regression worktree |
+| `manoir-slot2-20260924/SaveGame2` | `84634a9353afefd7` | `General*.sav`, `Level000.sav`, `manoir.sav` | current level `manoir`, Godot state available, 7 restored, 5 not restored | present in the review prefix copy and the 2026-11-02 session recordings' initial saves |
+| `manoir-slot1-20261103/SaveGame1` | `6099ee671d3b8109` | `General*.sav`, `Level000.sav`, `manoir.sav` | current level `manoir`, Godot state available, 7 restored, 5 not restored | 2026-11-03 session segment replay (`astrolabe-session-20261102/seg`) |
+
+The Brigand slot is the first original-engine Brigand save available locally.
+Use it when Brigand restoration is implemented, rather than playing the Manor to
+reach Brigand. Every other recovered slot was a copy of `Savefile_EN.zip`'s
+`SaveGame0`.
+
 ## Early format regression references
 
 The user reports working LZO support and complete working texture/audio import in C#. Preserve those capabilities first in Rust; this priority protects existing functionality, not a choice to design all interfaces around media outside the level package. Use archived source and local fixtures as regression references, corroborating meaning through the hierarchy above:

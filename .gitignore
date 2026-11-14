@@ -45,3 +45,6 @@ __pycache__/
 /target/
 /godot/game/original_save_import.source-diagnostics.json
 /build/
+
+# Additional original-engine SaveGameN slot fixtures (private game saves; see reference/README.md)
+/reference/save-fixtures/
