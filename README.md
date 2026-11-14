@@ -83,13 +83,13 @@ cargo run --release --locked -- formats
 
 Use `--content textures` or `--content audio` on `port`/`import-openspace` for standalone media; `--audio-file Gamedata/World/Sound/Achat.apm` selects a focused audio input. Full model reconstruction currently emits a controlled fragment with generated relocations, not a complete loadable level. `formats` and conversion reports describe writer restrictions.
 
-Before merging, run the gate. It takes about five minutes and asks one question: is this still a game?
+Before merging, run the [merge checks](./docs/astrolabe/testing.md#merge-checks). The gate asks one question: is this still a game? It takes two to three minutes and is capped at ten.
 
 ```sh
 python3 tools/gate.py
 ```
 
-It needs a prepared project and `hype-harness/local`, and never touches the original install: the original runs from a disposable copy. Broader checks use the test supervisor, run when they answer a question. A full local run takes about 51 minutes:
+It needs a prepared project, a save fixture and `hype-harness/local`, and never touches the original install: the original runs from a disposable copy. Its route check drives the route bot, which is paused, so on a host without those pieces run the build check and the smokes instead and report the gate as not run. Broader checks use the test supervisor, run when they answer a question. A full local run takes about 51 minutes:
 
 ```sh
 python3 tools/test.py --area movement --local --offline

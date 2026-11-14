@@ -10,7 +10,8 @@ Manoir to Brigand play paths (2026-11-03, at 8dc992b), merged with the
 documented stand-ins, [unsupported AI entries](../../notes/research/unsupported-ai-entries.md),
 [undocumented adaptations](../../notes/research/undocumented-adaptations.md) and
 [byte-coverage gaps](../../notes/research/byte-coverage-gaps.md). Decomp
-pointers are into `~/Projects/hype-decomp` (read-only):
+pointers are into `~/Projects/hype-decomp` (writable; commit a clean rewrite
+there for each recovered body you read for port work):
 `research/hype-ai-api.tsv` maps an AI call to its entry address,
 `research/coverage.tsv` maps an address to its readable `src/` file, and raw
 Ghidra is in `reference/ghidra/functions/<addr>_FUN_<addr>.c`.
@@ -37,8 +38,8 @@ by git.
 | ctl (`controls_probe.gd`) | original save; turn, walk, run, jump, sword | finished, 25 s |
 | tb (`to_brigand.json`) | original save to Brigand, entry cutscene, save | finished, 109 s |
 | bl (`brigand_load.json`) | travel save from tb, 7 s in Brigand | finished, 20 s |
-| tm (take `stephen-manoir-route-20261102`) | New Game, the take replayed by `follow` | stuck at take time 476 s, still in Manoir |
-| tB (take `stephen-linear-brigand-20261102`) | New Game, the take replayed by `follow` | stuck at take time 339 s, still in Manoir |
+| tm (take `*-manoir-route-20261102`) | New Game, the take replayed by `follow` | stuck at take time 476 s, still in Manoir |
+| tB (take `*-linear-brigand-20261102`) | New Game, the take replayed by `follow` | stuck at take time 339 s, still in Manoir |
 
 Both take runs were held at the same spot, (-76.4, 33.1) in state 33, until
 the 1200 s timeout. That is a `follow` failure in the route bot, not a slow
@@ -116,7 +117,7 @@ These adaptations change play but don't report. From
 [undocumented-adaptations.md](../../notes/research/undocumented-adaptations.md),
 the ones visible on this path are:
 
-- UA-22: particles never emit. Stephen noticed Gogoud's smoke.
+- UA-22: particles never emit. UnderSampled noticed Gogoud's smoke.
 - UA-4: death ends the run.
 - UA-13: crossbow aiming.
 - UA-14: dialogue box admission.

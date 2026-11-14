@@ -2,10 +2,56 @@
 
 The test supervisor in `tools/test.py` selects declared Rust tests, prepares fixtures, owns child processes, enforces bounded deadlines, and records a JSON report with cleanup and provenance. The checked-in `tools/test-manifest.json` declares test areas, prerequisites, fixture needs, release membership, and per-test deadlines. Discovery mismatches, missing selected prerequisites, skipped results, leaked child processes, and cleanup failures make a run fail.
 
+## Merge checks
+
+Run these at merge points, not continuously, and report each one you could not
+run as not run. A check that cannot run on a host is missing coverage, not a pass.
+
+| Check | Command | Needs | Shows |
+| --- | --- | --- | --- |
+| Build health | `cargo check --locked --workspace --all-targets` | nothing | every crate and test target still compiles (the gate does not build them) |
+| New Game smoke | `ASTROLABE_SMOKE=new` on the standard launch (see below) | a prepared project | the menu's New Game route reaches a playable Manor |
+| Level smoke | `python3 tools/level_smoke.py [LEVEL ...]` | the levels converted in `godot/` | each named level loads and starts through the developer start |
+| The gate | `python3 tools/gate.py` | a save fixture, the route bot, the Wine harness | controls from a save, the walk to Brigand, live original data against the parser |
+
+The gate's route check drives the route bot, which has been paused since
+2026-11-04: do not run it, directly or through the gate, until UnderSampled resumes bot
+work. `python3 tools/gate.py controls` runs the controls probe alone and needs
+`reference/Savefile_EN.zip`; `original` needs `hype-harness/local` (Zephyrus).
+On Sandbox, which has neither a save fixture nor the harness, the first three
+rows are the merge checks, for the levels a change touches.
+
+New Game smoke, on a private display with its own user data:
+
+```sh
+env -u DISPLAY -u WAYLAND_DISPLAY XDG_DATA_HOME=$PWD/output/xdg/data \
+  XDG_CONFIG_HOME=$PWD/output/xdg/config XDG_CACHE_HOME=$PWD/output/xdg/cache ASTROLABE_SMOKE=new \
+  xvfb-run -a -s '-screen 0 1024x768x24' godot --path godot --audio-driver Dummy --resolution 1024x768
+```
+
+### Every level
+
+`python3 tools/port_levels.py` converts every level of the game into `godot/`,
+several at a time, with one converter build, and records the result per level in
+`output/levels/`. `python3 tools/level_smoke.py` then enters each converted level
+headless and records whether it became playable, what its Brains did for a few
+seconds, the errors printed and the stand-ins and guards reached.
+`python3 tools/level_status.py` renders both into
+[level status](level-status.md). The smoke is a load check: it does not walk,
+fight or follow a route, and its report is evidence about a level, not a verdict.
+
+`ASTROLABE_START_LEVEL=<level>` is the developer start the smoke uses, and it
+works on an ordinary launch too: the game skips the menu and enters that level as
+the source's plain map change does (Proc_ChangeMap with no entry markers): the
+main actor at his authored placement, every Brain from its converted initial
+state, nothing carried in from another level. The original has no such menu
+route, and most levels are reached with later story state than this, so use it to
+look at a level, not to judge its story logic.
+
 ## The merge gate
 
-`python3 tools/gate.py` runs at merge points, not continuously. It takes about
-two minutes and asks one question: is this still a game?
+`python3 tools/gate.py` runs at merge points, not continuously. It takes two to
+three minutes and asks one question: is this still a game?
 
 | Check | What it shows |
 | --- | --- |
@@ -206,7 +252,6 @@ instead: one row per id, context and script line, with the script, AI model
 (`Time.get_ticks_msec()`) and hit count. It writes them, in first-hit order, to
 `ASTROLABE_STAND_IN_REPORT` (default `user://stand-ins-collected.json`) when a
 new site appears, at most every two seconds while hits accrue, and at exit.
-[stand-in-priorities.md](stand-in-priorities.md) is built from these reports.
 [stand-in-priorities.md](stand-in-priorities.md) is built from these reports. (`ASTROLABE_STRICT_BEHAVIOR=1` is separate and older: it only stops the
 Brain that reached the stand-in.)
 
@@ -236,7 +281,7 @@ Manoir, from the intro to the fade-out before Brigand, sync on the intro's
 first frame after each side's loading screen, since the port's development
 loading screen is longer and looks different:
 
-    T=TestResults/stephen-linear-brigand-20261102 O=TestResults/side-by-side-manoir-$(date +%Y%m%d)
+    T=$(echo TestResults/*-linear-brigand-20261102) O=TestResults/side-by-side-manoir-$(date +%Y%m%d)
     tools/video/original_span.py $T $O/original.mkv --start 'scene-after:scene-after:key:65293@20' --end 'black-before:epoch:brigand:5'
     tools/take_route.py $T $O/route.json --until 330
     tools/video/port_capture.py $O/route.json $O/port
@@ -274,5 +319,5 @@ records nothing.
 `tools/export_smoke.py [release|debug]` exports the Linux preset with the standard
 4.7.2 templates and runs the built game with `ASTROLABE_SMOKE=new`: the bootstrap
 starts a New Game and `game/smoke_check.gd` exits 0 once the Manoir is playable
-(1 after a minute). Exported templates ignore `--script`, so route-bot checks
+(1 after a minute, or after `ASTROLABE_SMOKE_TIMEOUT_MS`). Exported templates ignore `--script`, so route-bot checks
 cannot drive an exported game; a game driven that way just sits at the main menu.
