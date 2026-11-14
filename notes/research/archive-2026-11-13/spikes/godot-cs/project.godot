@@ -1,0 +1,51 @@
+; Engine configuration file.
+; It's best edited using the editor UI and not directly,
+; since the parameters that go here are not all obvious.
+;
+; Format:
+;   [section] ; section goes between []
+;   param=value ; assign values to parameters
+
+config_version=5
+
+[application]
+
+config/name="Astrolabe"
+run/main_scene="res://game/bootstrap.tscn"
+config/features=PackedStringArray("4.7", "C#")
+
+[autoload]
+
+GameContent="*res://game/content_cache.gd"
+UserSettings="*res://game/user_settings.gd"
+LevelTransition="*res://game/level_transition.gd"
+
+[display]
+
+window/size/viewport_width=1024
+window/size/viewport_height=768
+
+[editor]
+
+import/use_multiple_threads=false
+export/convert_text_resources_to_binary=true
+
+[rendering]
+
+renderer/rendering_method="gl_compatibility"
+renderer/rendering_method.mobile="gl_compatibility"
+
+[astrolabe]
+
+rendering/parity_lighting=true
+
+[shader_globals]
+
+source_sector_lights={
+"type": "sampler2D",
+"value": ""
+}
+
+[dotnet]
+
+project/assembly_name="Astrolabe"

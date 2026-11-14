@@ -1,0 +1,107 @@
+diff --git a/crates/godot-harness/tests/new_game.rs b/crates/godot-harness/tests/new_game.rs
+index aeb9d00..03c1763 100644
+--- a/crates/godot-harness/tests/new_game.rs
++++ b/crates/godot-harness/tests/new_game.rs
+@@ -43,7 +43,7 @@ fn menu_new_game_preserves_slot_and_restarts_original_opening() -> Result<()> {
+         "generated/astrolabe-manifest.json",
+         "generated/hype/levels/manoir/ai/models/154.gd",
+         "generated/hype/levels/manoir/ai/models/210.gd",
+-        "generated/hype/levels/manoir/ai/models/28.gd",
++        "generated/hype/levels/manoir/ai/models/fix/28.gd",
+     ] {
+         fs::copy(
+             project.join(name),
+diff --git a/src/openspace/ai.rs b/src/openspace/ai.rs
+index 3807933..ceb73b2 100644
+--- a/src/openspace/ai.rs
++++ b/src/openspace/ai.rs
+@@ -1417,7 +1417,13 @@ impl Parser<'_> {
+             (1, 59) => Expression::IsInAction(Box::new(self.expression(indent + 1)?)),
+             (1, 121) => Expression::DialogIsOver,
+             (1, 120) => Expression::DialogIsOverAndChangeBehavior,
+-            (1, 123) => Expression::ActionFinished(Box::new(self.expression(indent + 1)?)),
++            (1, 123) => {
++                if self.nodes.get(self.at).is_some_and(|n| n.indent > indent) {
++                    Expression::ActionFinished(Box::new(self.expression(indent + 1)?))
++                } else {
++                    Expression::ActionFinished(Box::new(Expression::Actor(ActorTarget::Keyword(ActorKeyword::SelfActor))))
++                }
++            }
+             (1, 31) => Expression::CollideWithGround,
+             (1, 33) => Expression::CollideWithNothing,
+             (1, 34) => Expression::CollideWithSlope,
+diff --git a/tests/ui.rs b/tests/ui.rs
+index 156c7cf..7119b9e 100644
+--- a/tests/ui.rs
++++ b/tests/ui.rs
+@@ -170,7 +170,7 @@ fn manor_dialogue_localization_voice_and_callback_survive_rete() -> Result<()> {
+                 .lines
+                 .iter()
+                 .flat_map(|l| &l.spans)
+-                .flat_map(|s| s.text.chars())
++                .flat_map(|s| s.text.iter().flat_map(|t| t.chars()))
+                 .all(|c| style.glyphs.iter().any(|g| g.character == c)),
+             "selected source text has a missing native glyph"
+         );
+diff --git a/tools/test-manifest.json b/tools/test-manifest.json
+index 94a0587..3f057bb 100644
+--- a/tools/test-manifest.json
++++ b/tools/test-manifest.json
+@@ -104,9 +104,14 @@
+     {
+       "binary": "astrolabe",
+       "test": "godot::sound::tests::native_source_audio_attenuation_preserves_static_publication",
+-      "areas": ["media", "ai"],
++      "areas": [
++        "media",
++        "ai"
++      ],
+       "kind": "engine",
+-      "prerequisites": ["godot"],
++      "prerequisites": [
++        "godot"
++      ],
+       "fixture": "source pseudo norm, selected Micro, static/dynamic software distance publication and native PCM curve",
+       "timeout_seconds": 30,
+       "ignored": true,
+@@ -6582,6 +6587,38 @@
+       "timeout_seconds": 40,
+       "ignored": false,
+       "release": true
++    },
++    {
++      "binary": "astrolabe",
++      "test": "model::camera::tests::camera_follow_controls_use_the_frame_consumers_source_offsets",
++      "areas": [
++        "source",
++        "scene",
++        "ai",
++        "rete"
++      ],
++      "kind": "unit",
++      "prerequisites": [],
++      "fixture": "Synthetic source camera records and typed AI target references",
++      "timeout_seconds": 30,
++      "ignored": false,
++      "release": true
++    },
++    {
++      "binary": "astrolabe",
++      "test": "model::camera::tests::camera_static_retry_count_is_a_distinct_signed_word",
++      "areas": [
++        "source",
++        "scene",
++        "ai",
++        "rete"
++      ],
++      "kind": "unit",
++      "prerequisites": [],
++      "fixture": "Synthetic source camera records and typed AI target references",
++      "timeout_seconds": 30,
++      "ignored": false,
++      "release": true
+     }
+   ]
+-}
++}
+\ No newline at end of file

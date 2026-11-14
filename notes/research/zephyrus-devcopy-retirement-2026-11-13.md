@@ -179,3 +179,142 @@ only a manifest is archived.
 - Free space: 86,924,509,184 B before this run and 88,678,764,544 B after
   (+1,754,255,360 B). Most removed bytes were btrfs reflink-shared with kept
   copies, so the apparent size removed is far larger than the space freed.
+
+## Checkpoint 3: consolidation pass (relocation authorized)
+
+Stephen clarified that moving unique evidence and saves into the canonical
+checkout is the intended way to finish. Payload from each remaining copy moves
+by same-filesystem rename into `output/retired-development/<copy>/`. Moved
+entries: TestResults, output, saves, validation, evidence, tmp logs and loose
+files.
+
+Then, inside the moved trees, cargo targets, `.godot` import caches, Wine
+prefixes and generated Godot projects are pruned. Saves, `.sav` files and
+notes-cited files are extracted from those first.
+
+Free space at the start of this pass: 88,680,505,344 B.
+
+## Checkpoint 4: payload consolidated
+
+- **Moved:** 29 payload entries from the 23 remaining worktrees, by rename into
+  `output/retired-development/<copy>/`. Each move was verified by
+  inode/size/type listing.
+- **Kept but not moved (proven byte-identical to canonical):** the saves in
+  `.spikes/csharp-backend` and `.spikes/dialogue-pages` (both match
+  `godot/game/saves`), and `.spikes/loading-vignette/reference/Savefile_EN.zip`.
+  The loading-vignette and brigand-regressions saves are identical to each
+  other but differ from canonical, so both were moved.
+- **Extracted to `<copy>/_kept-from-pruned/` before pruning (15 files):**
+  13 original-engine `.sav` from brigand-regressions' Wine prefix copy, the
+  fork-first `original_save_import.json`, and the cited
+  `newgame-camera-20261008/.../437.gd`.
+- **Pruned inside the payload:**
+  - 66 regenerable roots: 7 cargo targets, 1 Wine prefix copy and 58
+    generated Godot projects. The 453 KB `location-title-evidence/preflight`
+    project inside cited evidence was kept.
+  - 167 GPU/Godot shader caches and compiled QA binaries.
+- **Result:** the payload is now 2,201,444,924 B, and free space is
+  98,285,907,968 B.
+
+## Final result of the consolidation pass
+
+**Only the canonical checkout remains.**
+
+- `git worktree list` shows just `/home/stephen/Projects/astrolabe [main]`.
+- `output/worktrees/` and `.spikes/` no longer exist.
+- `~/Projects` has no other `astrolabe*` entry.
+- The Codex astrolabe dirs (`~/.codex/worktrees/d927`,
+  `~/Documents/Codex/2026-10-03/task-2` and `task-4`, `2026-10-01/task`) are
+  gone.
+- The `hype-*` Codex dirs (hype-decomp C reconstruction work) and the
+  pre-existing empty Codex task dirs were out of scope and left alone.
+
+### Retired this pass, with payload consolidated first
+
+- **23 registered worktrees.** 20 were removed non-force. `csharp-backend`,
+  `loading-vignette` and `brigand-regressions` needed `--force`, because their
+  only untracked files were Godot `.uid` stubs and a dangling `target` symlink.
+- **2 clones,** `intro-music-source-20261008` and `manor-pickup-barrel-20261008`.
+  Their reflog-only `e1ce333` is protected by
+  `refs/keep/astrolabe-retired-20261113/clone-manor-pickup-barrel-20261008/reflog-e1ce33351dcd359cd13c462d3618b2057d0f26ff`,
+  and the stash ref was verified equal.
+- **11 unversioned `.spikes` entries.** Twenty hand-written source files are
+  archived in [`archive-2026-11-13/spikes/`](archive-2026-11-13/spikes/README.md)
+  with sha256. Logs, generated C# and port saves went to
+  `output/retired-development/spikes-unversioned/`. Exports and caches were
+  dropped (sha recorded). `godot-cs` was 268/277 byte-identical to
+  `spike/csharp-ai-backend`.
+- **3 sibling scratch dirs** (`astrolabe-wt`, `astrolabe-review-20261101`,
+  `astrolabe-session-20261102`, plus `astrolabe-review-20261101.md`), moved
+  into `output/retired-development/siblings/`.
+  - The review copy's `tree/` was a full duplicate checkout with a copied
+    `.git`. All its ref tips and reflog commits exist in canonical, and its
+    disc copy matches canonical. Its 3 unique files were kept, and its 4 KB
+    uncommitted diff is archived as
+    `archive-2026-11-13/review-20261101-tree-wip.patch`
+    (sha256 `5e3d0aaf…f174`). The rest of `tree/` was removed.
+  - Inside the moved trees, 12 generated projects, a Wine prefix copy (its 12
+    `.sav` extracted), 504 GPU caches and one 560 MB generated-content
+    snapshot were pruned.
+  - The symlink `astrolabe-session-20261102/base/generated` (into canonical
+    `godot/generated`) was unlinked without being followed. Canonical
+    `godot/generated` (510,347,522 B), `disc/` (574,130,595 B) and the
+    original install were verified untouched.
+  - `siblings/astrolabe-review-20261101/orig/local/` holds a copied Orrery
+    `token` file. It was not read or printed, and stays in the ignored payload.
+- **Codex `2026-10-01/task` cloud snapshot of `5047f3c`** (an ancestor of
+  `main`):
+  - the parts are byte-identical to `Astrolabe-5047f3c.tar.zst`;
+  - all 12,335 archive members are byte-identical to its staging `tree/`;
+  - every `tree/` file is in git history or identical to canonical, except
+    `SNAPSHOT-MANIFEST.json`.
+
+  The integrity, secret-scan, upload-diagnostics and manifest records went to
+  `output/retired-development/codex-2026-10-01-astrolabe-snapshot/`; the
+  archive, parts and tree were removed.
+- **Codex `2026-10-03/task-2` workspace** (not a git checkout): moved to
+  `output/retired-development/codex-2026-10-03-task-2-workspace/`. Its 4
+  generated QA projects were pruned after 13 non-git files were extracted.
+
+### Preserved payload
+
+`output/retired-development/` (git-ignored) holds 27 copy dirs, 67,636 files
+and 11,770,951,747 B. It contains:
+
+- `MANIFEST.sha256` (67,598 files under 50 MB; the manifest's own sha256 is
+  `0d8d8f0b…1321e`);
+- `MANIFEST.large-files.tsv` (37 files of 50 MB or more, with sizes);
+- `MANIFEST.symlinks.txt` (empty: no symlinks were retained).
+
+Each copy's extracted saves and cited files are under its `_kept-from-pruned/`.
+Every move was a same-filesystem rename, verified by inode/size/type listing.
+Every deletion batch ran right after a self-tested guard: a `pgrep -a -x`
+process check and a single-pass `/proc` cwd/exe/fd scan. It returned a hit
+on its own cwd, clear for an idle path, and an error for a missing path.
+
+### Notes
+
+Fourteen notes citations of moved evidence now carry an inline
+"moved 2026-11-13 to `output/retired-development/…`" pointer.
+
+### Checks
+
+- No source merge.
+- All 23 `refs/keep/*` resolve, and 77 branches remain.
+- `git fetch origin` exits 0; origin `main` is `bf5707c`.
+- `godot/project.godot` sha256 is unchanged (`62979a26…`), and the index is
+  empty.
+- `git diff --check` is clean.
+- Git ran an automatic repack during this work: 2 packs now, down from 8.
+  `gc` was never invoked explicitly. Every commit at risk was protected by a
+  keep ref first.
+
+### Free space
+
+- Start of this pass: 88,680,505,344 B. End: 115,910,275,072 B, so this pass
+  freed 27,229,769,728 B (25.36 GiB).
+- Cumulative since the 75,398,234,112 B baseline: +40,512,040,960 B
+  (37.73 GiB).
+- The removed apparent bytes were far larger than this, because btrfs
+  reflink-shared extents are only freed when every referencing copy is gone.
+  The kept TestResults, saves, takes and Orrery evidence still share extents.

@@ -1,0 +1,8 @@
+config_version=5
+
+[application]
+config/name="InteropBench"
+config/features=PackedStringArray("4.7", "C#")
+
+[dotnet]
+project/assembly_name="InteropBench"

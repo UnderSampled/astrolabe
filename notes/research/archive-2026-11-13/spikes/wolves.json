@@ -1,0 +1,8 @@
+{"start": "original:SaveGame0.cfg", "start_timeout": 180, "steps": [
+ {"wait": 3, "note": "manoir"},
+ {"travel": "brigand", "entry": ""},
+ {"until_level": "brigand", "timeout": 180, "required": true, "note": "arrived"},
+ {"wait": 4, "note": "settled"},
+ {"near": ["I_Brigand_PJ_Wolf1", 4.0], "note": "wolves"},
+ {"wait": 26, "note": "wolf fight"}
+]}

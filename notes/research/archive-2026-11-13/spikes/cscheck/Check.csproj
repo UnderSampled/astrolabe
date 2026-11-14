@@ -1,0 +1,13 @@
+<Project Sdk="Godot.NET.Sdk/4.7.2">
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <EnableDynamicLoading>true</EnableDynamicLoading>
+    <Nullable>disable</Nullable>
+    <NoWarn>CS1998;CS0162;CS0168;CS0219;CS4014;CS0108;CS0114</NoWarn>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../csharp-backend/godot/addons/astrolabe/behavior/*.cs" />
+    <Compile Include="../lower/*.cs" />
+  </ItemGroup>
+</Project>
