@@ -1,0 +1,2 @@
+# Archived patches are exact bytes; diff context lines legitimately carry whitespace.
+*.patch -whitespace

@@ -1,0 +1,111 @@
+diff --git a/godot/tests/route_bot.gd b/godot/tests/route_bot.gd
+index bc3aa08..98a4caa 100644
+--- a/godot/tests/route_bot.gd
++++ b/godot/tests/route_bot.gd
+@@ -887,12 +887,13 @@ func follow(plan: Dictionary) -> bool:
+ 			# Where the take stood still to act (casts, swings, shots), the zones
+ 			# leave centimetres of margin: reach its spot and facing first.
+ 			if bool(row[2]) and int(row[1]) in ACTION_KEYS and wanted == "play" and _port_mode() == "play" and _follow_hold < 12.0:
+-				var spot := _track_spot(track, float(row[0]))
++				var spot := _aim_spot(plan.get("aim_at", []), float(row[0]))
++				if spot.is_empty(): spot = _track_spot(track, float(row[0]))
+ 				if not spot.is_empty():
+ 					_follow_spot = spot
+ 					var off := Vector2(spot["point"]).distance_to(position())
+ 					var turn := absf(wrapf((Vector2(spot["aim"]) - position()).angle() - heading(), -PI, PI))
+-					if off > 0.5 or turn > 0.05:
++					if off > float(spot.get("tolerance", 0.5)) or turn > 0.05:
+ 						_follow_hold += 1.0 / Engine.physics_ticks_per_second
+ 						shift -= _hold("spot")
+ 						break
+@@ -1019,6 +1020,15 @@ func follow(plan: Dictionary) -> bool:
+ 				target = _track_point(sample)
+ 				playable = true
+ 				shift -= _hold("level-exit")
++		# Head for the next aim-at spot up to 3 s before its press (pacing: the
++		# press itself still waits for the take's time).
++		if _follow_spot.is_empty() and _port_mode() == "play":
++			for rule in plan.get("aim_at", []):
++				var due := float(rule["t"]) - clock
++				if due > 0.0 and due < 3.0:
++					var early := _aim_spot([rule], float(rule["t"]))
++					if not early.is_empty(): _follow_spot = early
++					break
+ 		if not _follow_spot.is_empty():
+ 			target = _follow_spot["point"]
+ 			playable = true
+@@ -1244,6 +1254,42 @@ func _trace_bolts(clock: float) -> void:
+ 			for zone in [1, 2, 3, 4]: zones.append(bool(mannequin.call("source_collide_perso_zde_no_with_type_zde", zone, 2)))
+ 		print("BOLT ", JSON.stringify({"take": snappedf(clock, 0.01), "frame": Engine.get_physics_frames(), "id": node.get_instance_id() % 10000, "pos": [snappedf(node.global_position.x, 0.01), snappedf(-node.global_position.z, 0.01), snappedf(node.global_position.y, 0.01)], "normal": brain.get("current_normal"), "dsg_120": brain.get("dsg_120"), "active": node.get("source_object_active"), "contacts": contacts, "mannequin_zones": zones, "mannequin_dist": snappedf(node.global_position.distance_to(mannequin.global_position), 0.01) if mannequin != null else -1}))
+ 
++## aim_at rows: {"t", "perso", "spots": [[x, y], ...]}. The action press at take
++## time t (within 0.05 s) is made at a training mannequin's real arm zone, not
++## at the take's spot: the arm not yet counted (zone 1, ZDE_0_0, sets dsg_2;
++## zone 2, ZDE_1_0, sets dsg_1), from whichever listed spot is nearest it
++## (spots from tools/routes/training_orb.json and stage2_magic.json, which pass
++## closed-loop). Hype walks there and turns with the arrows; no teleport.
++func _aim_spot(rules: Array, t: float) -> Dictionary:
++	for rule in rules:
++		if absf(float(rule["t"]) - t) > 0.05: continue
++		var brain := brain_of(str(rule["perso"]))
++		if brain == null or int(brain.get("dsg_0")) == 4: return {}
++		var mannequin: Node3D = brain.get_parent()
++		var zone: Node3D = mannequin.get_node_or_null("ZDE/ZDE_0_0" if not bool(brain.get("dsg_2")) else "ZDE/ZDE_1_0")
++		if zone == null: return {}
++		var arm := Vector2(zone.global_position.x, -zone.global_position.z)
++		# Each spot is [x, y, face_x, face_y]: the pair whose face point is
++		# nearest the uncounted arm (the closed-loop routes face the arm centre,
++		# or for a sword swing a point straight ahead just outside it).
++		var best := Vector2.INF
++		var face := arm
++		for candidate in rule["spots"]:
++			var point := Vector2(float(candidate[0]), float(candidate[1]))
++			var faced := Vector2(float(candidate[2]), float(candidate[3])) if candidate.size() >= 4 else arm
++			if best == Vector2.INF or faced.distance_to(arm) < face.distance_to(arm):
++				best = point
++				face = faced
++		if _aim_logged != str(rule["t"]):
++			_aim_logged = str(rule["t"])
++			var others := []
++			for z in ["ZDE_0_0", "ZDE_1_0", "ZDE_2_0", "ZDE_3_0"]:
++				var n: Node3D = mannequin.get_node_or_null("ZDE/" + z)
++				if n != null: others.append([z, snappedf(n.global_position.x, 0.01), snappedf(-n.global_position.z, 0.01), snappedf(n.global_position.y, 0.01)])
++			print("AIM ", JSON.stringify({"t": rule["t"], "perso": rule["perso"], "zones": others, "mannequin": [snappedf(mannequin.global_position.x, 0.01), snappedf(-mannequin.global_position.z, 0.01), snappedf(mannequin.global_position.y, 0.01)], "hype_y": snappedf(actor().global_position.y, 0.01), "spot": [best.x, best.y]}))
++		return {"point": best, "aim": face, "tolerance": 0.3}
++	return {}
++
+ ## One frame of held take clock, recorded under its reason.
+ func _hold(reason: String) -> float:
+ 	var dt := 1.0 / Engine.physics_ticks_per_second
+@@ -1274,6 +1320,7 @@ var _follow_aiming := false
+ var _hold_this_frame := ""
+ var _hold_streak := 0.0
+ var _hold_totals := {}
++var _aim_logged := ""
+ var _follow_skipped := {}
+ var _follow_spot := {}
+ var _follow_quiet_frames := 0
+diff --git a/tools/take_route.py b/tools/take_route.py
+index 9866887..7b71b50 100644
+--- a/tools/take_route.py
++++ b/tools/take_route.py
+@@ -43,6 +43,9 @@ def main():
+                         help='inventory selection by item identity at the Enter press near TIME')
+     parser.add_argument('--skip-if', action='append', default=[], metavar='TIME:PERSO:FIELD:VALUE',
+                         help="drop the press at TIME while the perso's Brain field equals VALUE")
++    parser.add_argument('--aim', action='append', default=[], metavar='TIME:PERSO:X,Y;X,Y',
++                        help="make the action press at TIME at mannequin PERSO's uncounted arm zone, "
++                             'from the nearest listed spot (see route_bot.gd _aim_spot)')
+     args = parser.parse_args()
+     events = Path(args.take) / 'recording/events.jsonl'
+     track, keys, landmarks = [], [], []
+@@ -89,6 +92,9 @@ def main():
+         'steps': [{'follow': {'take_zero': zero, 'track': track, 'keys': keys, 'landmarks': landmarks,
+                               'until': args.until,
+                               'select': [[float(s.split(':')[0]), int(s.split(':')[1])] for s in args.select],
++                              'aim_at': [{'t': float(p[0]), 'perso': p[1],
++                                          'spots': [[float(v) for v in xy.split(',')] for xy in p[2].split(';')]}
++                                         for p in (s.split(':') for s in args.aim)],
+                               'skip_if': [[float(p[0]), p[1], p[2], int(p[3])] for p in (s.split(':') for s in args.skip_if)]}}],
+     }
+     Path(args.out).write_text(json.dumps(route))

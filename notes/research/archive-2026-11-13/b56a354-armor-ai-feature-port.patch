@@ -1,0 +1,3269 @@
+From b56a354d9760fa329f7318dc9370bf37c79e97dc Mon Sep 17 00:00:00 2001
+From: UnderSampled <UnderSampled@live.com>
+Date: Wed, 7 Oct 2026 16:38:32 -0400
+Subject: [PATCH] Port Fix armor catalog and AI operations
+
+---
+ docs/openspace/README.md                      |   2 +
+ docs/openspace/armor.md                       |  60 ++
+ godot/addons/astrolabe/README.md              |  19 +-
+ .../astrolabe/character/armor_catalog.gd      | 181 ++++++
+ .../astrolabe/character/armor_catalog.gd.uid  |   1 +
+ .../astrolabe/character/armor_definition.gd   |  25 +
+ .../character/armor_definition.gd.uid         |   1 +
+ .../addons/astrolabe/character/armor_piece.gd |   6 +
+ .../astrolabe/character/armor_piece.gd.uid    |   1 +
+ .../addons/astrolabe/character/armor_state.gd |  44 ++
+ .../addons/astrolabe/character/hit_points.gd  |  11 +
+ godot/addons/astrolabe/version.json           |   2 +-
+ notes/README.md                               |   4 +
+ notes/armor-ai-port-2026-10-07.md             |  50 ++
+ notes/implementation-progress.md              |  14 +
+ src/godot/ai.rs                               | 135 ++++-
+ src/godot/armor.rs                            | 260 +++++++++
+ src/godot/export.rs                           |   8 +
+ src/godot/mod.rs                              |   1 +
+ src/godot/scene.rs                            |  22 +-
+ src/godot/support.rs                          |   8 +-
+ src/model/ai.rs                               | 530 +++++-------------
+ src/model/ai/walk.rs                          | 229 ++++++++
+ src/model/armor.rs                            | 138 +++++
+ src/model/content.rs                          |   5 +
+ src/model/mod.rs                              |   1 +
+ src/model/scene.rs                            |   9 +
+ src/openspace/ai.rs                           |  65 ++-
+ src/openspace/content.rs                      |  25 +
+ src/openspace/export.rs                       |   3 +
+ src/openspace/level/armor.rs                  | 187 ++++++
+ src/openspace/level/mod.rs                    |   2 +
+ src/openspace/level/scene.rs                  |   6 +
+ src/openspace/level/session.rs                |  17 +
+ src/rete/mod.rs                               |   6 +-
+ tests/ai.rs                                   | 148 +++++
+ tests/animation.rs                            |   1 +
+ tests/armor.rs                                | 134 +++++
+ tests/cameras.rs                              |   1 +
+ tests/environments.rs                         |   1 +
+ tests/lights.rs                               |   1 +
+ tests/locomotion.rs                           |   1 +
+ tests/routes.rs                               |   1 +
+ tests/scene.rs                                |   1 +
+ tests/scene_graph.rs                          |   1 +
+ tests/sectors.rs                              |   1 +
+ tools/test-manifest.json                      |  50 ++
+ 47 files changed, 1993 insertions(+), 426 deletions(-)
+ create mode 100644 docs/openspace/armor.md
+ create mode 100644 godot/addons/astrolabe/character/armor_catalog.gd
+ create mode 100644 godot/addons/astrolabe/character/armor_catalog.gd.uid
+ create mode 100644 godot/addons/astrolabe/character/armor_definition.gd
+ create mode 100644 godot/addons/astrolabe/character/armor_definition.gd.uid
+ create mode 100644 godot/addons/astrolabe/character/armor_piece.gd
+ create mode 100644 godot/addons/astrolabe/character/armor_piece.gd.uid
+ create mode 100644 notes/armor-ai-port-2026-10-07.md
+ create mode 100644 src/godot/armor.rs
+ create mode 100644 src/model/ai/walk.rs
+ create mode 100644 src/model/armor.rs
+ create mode 100644 src/openspace/level/armor.rs
+ create mode 100644 tests/armor.rs
+
+diff --git a/docs/openspace/README.md b/docs/openspace/README.md
+index 82ad44a..7c47b95 100644
+--- a/docs/openspace/README.md
++++ b/docs/openspace/README.md
+@@ -10,6 +10,8 @@ These pages document Hype: The Time Quest's OpenSpace Montreal data and the sour
+ 
+ The [[docs/openspace/scene-hierarchy|scene hierarchy]] preserves ordered ownership and placement. [Perso meshes and animation](perso-mesh-animation.md) and the [[docs/openspace/geometry-format|geometry records]] describe reusable character and mesh data. The [[docs/openspace/ai-script-format|AI script format]] and [lighting reference](lighting.md) cover behavior and rendering inputs; [sector environments and fog](environment-fog.md) explains environmental selection.
+ 
++The [Hype armor catalog](armor.md) documents its Fix ownership, relocation-rooted records, and supported native gameplay operations.
++
+ The [Hype cheat-code catalog](cheat-codes.md) records all 272 observed text bindings, their engine action names, and which have manor/Fix AI references. The [hidden-lever investigation](../../notes/hype-cheat-exploration-2026-09-12.md) distinguishes live-tested effects from bindings and records the 36 teleport destinations.
+ 
+ The [save-game format notes](save-games.md) document the verified PC save envelope, SAI record layout, and current limits on mapping saved values to gameplay state.
+diff --git a/docs/openspace/armor.md b/docs/openspace/armor.md
+new file mode 100644
+index 0000000..c1d2a28
+--- /dev/null
++++ b/docs/openspace/armor.md
+@@ -0,0 +1,60 @@
++# Hype armor catalog
++
++Hype keeps its armor catalog in the shared Fix package. The live selected
++definition is global to an active level, so imported scenes reference the Fix
++catalog while each instantiated level owns one mutable copy shared by its
++actors. `fix:/gameplay/armor` identifies the catalog; definition and piece
++identities retain their Fix `block 5:0` allocation indices. The index is source
++identity only. It does not cache an address or allocation layout in Rete.
++
++## Source layout
++
++Static disassembly of the supplied Hype executable (`MaiDFXvr_bleu.exe`,
++SHA-256 `ed105a423f6e1bcf0460aa8f7357e2bae3783ca8aadfff8ef8a13b93d967d97d`)
++and read-only inspection of its Fix data establish the catalog root. Fix
++initialization `0043a860` reads the catalog pointer and count; `0043a8a0`
++initializes each definition and selects the first one. The root comes from
++Fix.gpt offset `19044 + 24*n`, where the prerequisite count `n` is the signed
++short at Fix.sda offset 408. For the supplied corpus `n=4`, the root is Fix.gpt
++offset 19140 and the count is Fix.sda offset 3660. The root pointer is resolved
++through Fix relocation data, not the active level's relocations.
++
++Each definition is a 40-byte MMG allocation. It contains three TextureInfo
++references, a linked list of 24-byte pieces, a rank-major float matrix with
++`piece_count + 1` columns, five break thresholds, the piece count and mutable
++damage state. The imported model preserves unknown definition and piece bytes,
++normalized piece rectangles, TextureInfo dimensions, color-key state, and
++source allocation identities. CNT entries resolve artwork into ordinary
++texture assets. Allocation boundaries are checked before typed fields or
++pointers are traversed.
++
++## Gameplay operations
++
++The typed AI adapter supports the source operations covered by this slice:
++
++- Procedure 429 selects a catalog ordinal after narrowing to a byte; an
++  out-of-range ordinal clears the selection.
++- Procedure 430 narrows resistance rank to a byte and maps ranks 5 or greater
++  to rank 0. Procedure 431 clears piece damage while retaining the selected
++  damage piece.
++- Function 226 reads the selected definition's resistance rank. Function 227
++  reads the Fix catalog count.
++- Function 224 narrows input damage to a byte, applies the selected definition
++  when present, subtracts the effective damage from the main actor's byte-valued
++  hit points with a zero floor, and returns remaining life.
++
++The Godot adapter writes native catalog, definition, and piece Resources plus
++artwork PNGs. Runtime callers share the level-owned catalog copy; the resource
++does not reproduce OpenSpace allocation, scheduler, or RNG machinery. The
++native RNG preserves uniform selection among intact pieces, but exact source
++random-sequence parity is not claimed. Function 225's damage-target UI callback
++and procedure 432 remain unsupported. Armor artwork is available to native
++consumers; the existing HUD importer remains a separate feature slice.
++
++The implementation does not yet reconstruct edited armor data back into
++OpenSpace files. OpenSpace armor writing requires coordinated Fix catalog and
++active-gameplay-state export and is explicitly rejected by the current source
++reconstructor.
++
++See the [dated implementation checkpoint](../../notes/armor-ai-port-2026-10-07.md)
++for current tests and remaining validation limits.
+diff --git a/godot/addons/astrolabe/README.md b/godot/addons/astrolabe/README.md
+index 04d03cd..7ee28f0 100644
+--- a/godot/addons/astrolabe/README.md
++++ b/godot/addons/astrolabe/README.md
+@@ -1,4 +1,4 @@
+-# Astrolabe support, interface 54
++# Astrolabe support, interface 55
+ 
+ This directory is the authoritative source distributed with the Rust exporter.
+ It depends only on Godot 4.7.2. Generated assets use explicit resource paths.
+@@ -172,14 +172,15 @@ it does not simulate the original dynamics. Family bounds are saved hidden
+ native geometry. Morphs, interpolation, root rotation and gameplay visibility
+ remain incomplete; inspect generated diagnostics for affected assets.
+ 
+-`character/armor_state.gd` stores `Fight_ChangeArmor`'s selected byte index on
+-the generated character and emits `selection_changed(index)`. The compiled
+-Hype call updates this native component; the armor.ini definitions are not yet
+-imported, so this does not provide resistance calculations or armor artwork.
+-The original selector at `0043a9b0` changes the shared definition pointer;
+-resistance and drawing consumers are `0043aa20`/`0043aa70` and
+-`0043ab40`/`0043ac60`. The per-character property is the manor player's native
+-extension point; broader shared selection behavior remains a follow-up.
++`character/armor_catalog.gd` is the native resource graph for the Fix-owned
++armor definitions. Each generated level clones it, so the level's Brain scripts
++share mutable selection and definition state while separate level instances
++remain independent. `character/armor_state.gd` keeps the current
++`source_armor_state()` / `source_select_armor()` interface and forwards the
++selected byte index to that catalog. Imported resources retain Texture2D
++artwork, normalized pieces, damage factors, resistance ranks, source order, and
++unknown bytes. The HUD still uses its existing placeholder; armor rendering is
++not part of this slice.
+ 
+ `audio/voice.gd` carries a native AudioStreamWAV and playback properties.
+ `audio/emitter.gd` owns native voices, selectors, weighted/nonrepeat choice,
+diff --git a/godot/addons/astrolabe/character/armor_catalog.gd b/godot/addons/astrolabe/character/armor_catalog.gd
+new file mode 100644
+index 0000000..467226a
+--- /dev/null
++++ b/godot/addons/astrolabe/character/armor_catalog.gd
+@@ -0,0 +1,181 @@
++extends Resource
++## Shared gameplay state: Fight_ChangeArmor changes the active definition globally.
++const DEFINITION = preload("res://addons/astrolabe/character/armor_definition.gd")
++const PIECE = preload("res://addons/astrolabe/character/armor_piece.gd")
++const SNAPSHOT = preload("res://addons/astrolabe/character/snapshot_values.gd")
++@export var definitions: Array[Resource] = []
++@export var source_path: String = "fix:/gameplay/armor"
++@export var selected: int = -1
++## Native randomness belongs to this shared armor state, independently of AI
++## callers. Source table/index machinery and its exact sequence are not ported.
++var random_source := RandomNumberGenerator.new()
++
++## One mutable graph per active scene; callers in that scene share this copy.
++## Artwork remains shared Texture2D content. Explicit array traversal makes
++## definition/piece ownership independent of generic deep-duplicate policy.
++func clone_for_scene() -> Resource:
++    var catalog: Resource = duplicate(false)
++    var owned_definitions: Array[Resource] = []
++    for source_definition in definitions:
++        var definition: DEFINITION = source_definition as DEFINITION
++        assert(definition != null, "Armor catalog requires native definitions")
++        var owned_definition: DEFINITION = definition.duplicate(false) as DEFINITION
++        var owned_pieces: Array[Resource] = []
++        for piece in definition.pieces:
++            assert(piece != null, "Armor definition requires native pieces")
++            var owned_piece: Resource = piece.duplicate(false)
++            owned_piece.resource_local_to_scene = true
++            owned_pieces.append(owned_piece)
++        owned_definition.pieces = owned_pieces
++        owned_definition.artwork_sizes = definition.artwork_sizes.duplicate()
++        owned_definition.resource_local_to_scene = true
++        owned_definitions.append(owned_definition)
++    catalog.set("definitions", owned_definitions)
++    catalog.resource_local_to_scene = true
++    return catalog
++
++func active() -> DEFINITION:
++    return definitions[selected] as DEFINITION if selected >= 0 and selected < definitions.size() else null
++
++func select(value: int) -> void:
++    var narrowed: int = value & 255
++    selected = narrowed if narrowed < definitions.size() else -1
++    emit_changed()
++
++func set_resistance(value: int) -> void:
++    var definition: DEFINITION = active()
++    assert(definition != null, "Fight_SetArmorResistance needs selected source armor")
++    definition.set_resistance(value)
++    emit_changed()
++
++func repair() -> void:
++    var definition: DEFINITION = active()
++    assert(definition != null, "Fight_RepairArmor needs selected source armor")
++    definition.repair()
++    emit_changed()
++
++func resistance() -> int:
++    var definition: DEFINITION = active()
++    assert(definition != null, "Fight_GetArmorResistance needs selected source armor")
++    return definition.resistance_rank
++
++## 0043aa20/0043aa70: mutate one armor piece and return the effective byte damage.
++## A null selection bypasses armor. -1 rejects an invalid authored Resource graph.
++func damage(value: int) -> int:
++    var incoming := value & 255
++    if selected == -1: return incoming
++    if selected < 0 or selected >= definitions.size(): return -1
++    var definition: DEFINITION = active()
++    if definition == null: return -1
++    var count := definition.pieces.size()
++    var rank := definition.resistance_rank
++    if count > 255 or rank < 0 or rank >= 5 or definition.break_thresholds.size() != 5 or definition.damage_factors.size() != 5 * (count + 1): return -1
++    if definition.minimum_damage < 0 or definition.minimum_damage > 255: return -1
++    var unbroken: Array[int] = []
++    var broken := 0
++    for index in count:
++        var piece: Resource = definition.pieces[index]
++        if piece == null: return -1
++        var state: Variant = piece.get("broken")
++        var strikes: Variant = piece.get("strikes")
++        if not state is int or state < 0 or state > 1 or not strikes is int or strikes < 0 or strikes > 255: return -1
++        if state == 0: unbroken.append(index)
++        else: broken += 1
++    if broken != definition.broken_count or definition.current_damage_piece < -1 or definition.current_damage_piece >= count: return -1
++    # _ftol truncates the float product to a signed 64-bit integer. Validate
++    # before mutating pieces; source data uses ordinary finite coefficients.
++    for coefficient in definition.damage_factors:
++        var product := float(incoming) * coefficient
++        if not is_finite(product) or product < -9223372036854775808.0 or product >= 9223372036854775808.0: return -1
++    var current_piece := definition.current_damage_piece
++    if not unbroken.is_empty():
++        if not unbroken.has(current_piece):
++            # Rejection sampling over all pieces in the source selects uniformly
++            # among intact pieces. Native RNG preserves that choice distribution.
++            current_piece = unbroken[random_source.randi_range(0, unbroken.size() - 1)]
++        var piece: Resource = definition.pieces[current_piece]
++        var strikes := (int(piece.get("strikes")) + 1) & 255
++        piece.set("strikes", strikes)
++        if strikes > int(definition.break_thresholds[rank]):
++            piece.set("broken", 1)
++            broken += 1
++            current_piece = -1
++        piece.emit_changed()
++    definition.current_damage_piece = current_piece
++    definition.broken_count = broken
++    var scaled := float(incoming) * definition.damage_factors[rank * (count + 1) + broken]
++    var effective := maxi(int(scaled) & 255, definition.minimum_damage)
++    definition.emit_changed()
++    emit_changed()
++    return effective
++
++## Native checkpoint state only; artwork/factors/thresholds are authored assets.
++func capture_snapshot() -> Dictionary:
++    var states: Array = []
++    for resource in definitions:
++        var definition := resource as DEFINITION
++        if definition == null: return {}
++        var pieces: Array = []
++        for resource_piece in definition.pieces:
++            var piece := resource_piece as PIECE
++            if piece == null: return {}
++            pieces.append({"source": piece.get("source_key"), "broken": piece.get("broken"), "strikes": piece.get("strikes")})
++        states.append({"source": definition.get("source_key"), "rank": definition.resistance_rank, "broken_count": definition.broken_count,
++            "current_piece": definition.current_damage_piece, "pieces": pieces})
++    return {"version": 1, "catalog": source_path, "selected": selected, "definitions": states}
++
++static func validate_snapshot_shape(value: Variant) -> String:
++    if not SNAPSHOT.keys(value, ["version", "catalog", "selected", "definitions"]) or not SNAPSHOT.integer(value["version"], 1, 1) or value["catalog"] != "fix:/gameplay/armor":
++        return "Armor snapshot version or fields are unsupported."
++    var states: Variant = value["definitions"]
++    if not states is Array or states.size() > 255 or not SNAPSHOT.integer(value["selected"], -1, states.size() - 1):
++        return "Armor snapshot selection or definition count is invalid."
++    for definition in states:
++        if not SNAPSHOT.keys(definition, ["source", "rank", "broken_count", "current_piece", "pieces"]) or not SNAPSHOT.integer(definition["rank"], 0, 4) or not definition["source"] is String or definition["source"].is_empty() or definition["source"].length() > 256:
++            return "Armor snapshot resistance is invalid."
++        var pieces: Variant = definition["pieces"]
++        if not pieces is Array or pieces.size() > 255 or not SNAPSHOT.integer(definition["current_piece"], -1, pieces.size() - 1) or not SNAPSHOT.integer(definition["broken_count"], 0, pieces.size()):
++            return "Armor snapshot piece state is invalid."
++        var broken := 0
++        for piece in pieces:
++            if not SNAPSHOT.keys(piece, ["source", "broken", "strikes"]) or not SNAPSHOT.integer(piece["broken"], 0, 1) or not SNAPSHOT.integer(piece["strikes"], 0, 255) or not piece["source"] is String or piece["source"].is_empty() or piece["source"].length() > 256:
++                return "Armor snapshot piece damage is invalid."
++            broken += int(piece["broken"])
++        if broken != int(definition["broken_count"]): return "Armor snapshot broken count differs from its pieces."
++    return ""
++
++func validate_snapshot(value: Variant) -> String:
++    var error := validate_snapshot_shape(value)
++    if not error.is_empty(): return error
++    if value["catalog"] != source_path: return "Armor snapshot catalogue binding differs."
++    if value["definitions"].size() != definitions.size(): return "Armor snapshot definition binding differs."
++    for index in definitions.size():
++        var definition: DEFINITION = definitions[index] as DEFINITION
++        if definition == null or value["definitions"][index]["source"] != definition.get("source_key") or value["definitions"][index]["pieces"].size() != definition.pieces.size():
++            return "Armor snapshot piece binding differs."
++        for piece_index in definition.pieces.size():
++            var piece := definition.pieces[piece_index] as PIECE
++            if piece == null: return "Armor resource has a missing native piece."
++            if value["definitions"][index]["pieces"][piece_index]["source"] != piece.get("source_key"):
++                return "Armor snapshot ordered piece binding differs."
++    return ""
++
++func apply_snapshot(value: Dictionary) -> String:
++    var error := validate_snapshot(value)
++    if not error.is_empty(): return error
++    selected = int(value["selected"])
++    for index in definitions.size():
++        var definition: DEFINITION = definitions[index] as DEFINITION
++        var state: Dictionary = value["definitions"][index]
++        definition.resistance_rank = int(state["rank"])
++        definition.broken_count = int(state["broken_count"])
++        definition.current_damage_piece = int(state["current_piece"])
++        for piece_index in definition.pieces.size():
++            var piece: Resource = definition.pieces[piece_index]
++            var piece_state: Dictionary = state["pieces"][piece_index]
++            piece.set("broken", int(piece_state["broken"]))
++            piece.set("strikes", int(piece_state["strikes"]))
++            piece.emit_changed()
++        definition.emit_changed()
++    emit_changed()
++    return ""
+diff --git a/godot/addons/astrolabe/character/armor_catalog.gd.uid b/godot/addons/astrolabe/character/armor_catalog.gd.uid
+new file mode 100644
+index 0000000..3446c40
+--- /dev/null
++++ b/godot/addons/astrolabe/character/armor_catalog.gd.uid
+@@ -0,0 +1 @@
++uid://d2ti3um5uvloj
+diff --git a/godot/addons/astrolabe/character/armor_definition.gd b/godot/addons/astrolabe/character/armor_definition.gd
+new file mode 100644
+index 0000000..5aef432
+--- /dev/null
++++ b/godot/addons/astrolabe/character/armor_definition.gd
+@@ -0,0 +1,25 @@
++extends Resource
++## A privately owned definition in the shared armor catalog.
++@export var source_key: String = ""
++@export var intact_artwork: Texture2D
++@export var broken_artwork: Texture2D
++@export var background_artwork: Texture2D
++@export var artwork_sizes: Array[Vector2i] = []
++@export var pieces: Array[Resource] = []
++@export var damage_factors: PackedFloat32Array = PackedFloat32Array()
++@export var break_thresholds: PackedByteArray = PackedByteArray()
++@export var minimum_damage: int = 1
++@export var broken_count: int = 0
++@export var resistance_rank: int = 0
++@export var current_damage_piece: int = -1
++
++func set_resistance(value: int) -> void:
++    var narrowed: int = value & 255
++    resistance_rank = narrowed if narrowed < 5 else 0
++
++func repair() -> void:
++    for piece in pieces:
++        piece.set("broken", 0)
++        piece.set("strikes", 0)
++    broken_count = 0
++    # 0043aa00 preserves current_damage_piece across a selected-armor repair.
+diff --git a/godot/addons/astrolabe/character/armor_definition.gd.uid b/godot/addons/astrolabe/character/armor_definition.gd.uid
+new file mode 100644
+index 0000000..b5eb07a
+--- /dev/null
++++ b/godot/addons/astrolabe/character/armor_definition.gd.uid
+@@ -0,0 +1 @@
++uid://c0v5hnodq6wdo
+diff --git a/godot/addons/astrolabe/character/armor_piece.gd b/godot/addons/astrolabe/character/armor_piece.gd
+new file mode 100644
+index 0000000..3e96222
+--- /dev/null
++++ b/godot/addons/astrolabe/character/armor_piece.gd
+@@ -0,0 +1,6 @@
++extends Resource
++## One displayed armor piece and its persistent damage state.
++@export var source_key: String = ""
++@export var rectangle: Vector4
++@export var broken: int = 0
++@export var strikes: int = 0
+diff --git a/godot/addons/astrolabe/character/armor_piece.gd.uid b/godot/addons/astrolabe/character/armor_piece.gd.uid
+new file mode 100644
+index 0000000..d4a5e2b
+--- /dev/null
++++ b/godot/addons/astrolabe/character/armor_piece.gd.uid
+@@ -0,0 +1 @@
++uid://cvylrkt4dqsua
+diff --git a/godot/addons/astrolabe/character/armor_state.gd b/godot/addons/astrolabe/character/armor_state.gd
+index d993cb3..771a490 100644
+--- a/godot/addons/astrolabe/character/armor_state.gd
++++ b/godot/addons/astrolabe/character/armor_state.gd
+@@ -4,14 +4,58 @@ extends Resource
+ 
+ signal selection_changed(index: int)
+ 
++## Compatibility facade retained for compiled AI scripts. The catalog owns the
++## actual Fix-selected definition and its mutable piece/resistance state.
++@export var catalog: Resource
+ @export var selected_index: int = -1
+ 
+ ## The source handler passes its operand through an unsigned byte parameter.
+ func select_source_index(value: int) -> bool:
+ 	var selected := value & 0xff
++	if is_instance_valid(catalog) and catalog.has_method("select"):
++		catalog.call("select", selected)
++		selected = int(catalog.get("selected"))
+ 	if selected_index == selected:
+ 		return true
+ 	selected_index = selected
+ 	selection_changed.emit(selected_index)
+ 	emit_changed()
+ 	return true
++
++func selected_definition() -> Resource:
++	if not is_instance_valid(catalog) or not catalog.has_method("active"):
++		return null
++	return catalog.call("active") as Resource
++
++func set_resistance(value: int) -> bool:
++	if not is_instance_valid(catalog) or not catalog.has_method("set_resistance"):
++		return false
++	catalog.call("set_resistance", value)
++	selected_index = int(catalog.get("selected"))
++	return true
++
++func repair() -> bool:
++	if not is_instance_valid(catalog) or not catalog.has_method("repair"):
++		return false
++	catalog.call("repair")
++	return true
++
++func resistance() -> int:
++	if not is_instance_valid(catalog) or not catalog.has_method("resistance"):
++		return -1
++	return int(catalog.call("resistance"))
++
++func definition_count() -> int:
++	if not is_instance_valid(catalog):
++		return 0
++	var definitions: Variant = catalog.get("definitions")
++	return definitions.size() if definitions is Array else 0
++
++func apply_damage(value: int) -> int:
++	return damage(value)
++
++func damage(value: int) -> int:
++	if not is_instance_valid(catalog) or not catalog.has_method("damage"):
++		return value & 0xff
++	selected_index = int(catalog.get("selected"))
++	return int(catalog.call("damage", value))
+diff --git a/godot/addons/astrolabe/character/hit_points.gd b/godot/addons/astrolabe/character/hit_points.gd
+index efaaf0f..d36b809 100644
+--- a/godot/addons/astrolabe/character/hit_points.gd
++++ b/godot/addons/astrolabe/character/hit_points.gd
+@@ -3,3 +3,14 @@ extends Resource
+ @export var current: int = 0
+ @export var maximum: int = 0
+ @export var limit: int = 0
++
++## Function224 accepts the existing byte-valued HP state before mutating armor.
++func can_receive_damage() -> bool:
++	return current >= 0 and current <= 255
++
++## 00460b10 subtracts effective byte damage and returns the remaining HP byte.
++func subtract_damage(value: int) -> int:
++	assert(can_receive_damage() and value >= 0 and value <= 255)
++	current = maxi(current - value, 0)
++	emit_changed()
++	return current
+diff --git a/godot/addons/astrolabe/version.json b/godot/addons/astrolabe/version.json
+index b14c8ce..d58f384 100644
+--- a/godot/addons/astrolabe/version.json
++++ b/godot/addons/astrolabe/version.json
+@@ -1 +1 @@
+-{"interface":54}
++{"interface":55}
+diff --git a/notes/README.md b/notes/README.md
+index a195f16..3d52985 100644
+--- a/notes/README.md
++++ b/notes/README.md
+@@ -6,6 +6,10 @@
+ 
+ ## Common records
+ 
++The [armor catalog and AI port checkpoint](armor-ai-port-2026-10-07.md)
++records the isolated Fix-owned armor implementation, its source boundaries,
++and focused validation limits.
++
+ The [in-engine manor opening checkpoint](cinematic-opening-source-2026-10-03.md)
+ records typed/shared route conversion, the original opening actor/camera capture,
+ the validated native Gogoud component, explicitly deferred wind and remaining
+diff --git a/notes/armor-ai-port-2026-10-07.md b/notes/armor-ai-port-2026-10-07.md
+new file mode 100644
+index 0000000..417170c
+--- /dev/null
++++ b/notes/armor-ai-port-2026-10-07.md
+@@ -0,0 +1,50 @@
++# Armor catalog and AI port checkpoint, 2026-10-07
++
++This isolated feature port adds a Fix-owned armor catalog model and importer,
++Rete schema 43 persistence, native Godot catalog/definition/piece resources,
++per-level mutable catalog copies, and typed AI operations for selection,
++resistance, repair, armor queries, and armored damage. It also adds a shared
++iterative AI AST walk used by dependency/fragment collection and structural
++validation, plus source functions for Square, AbsoluteValue,
++IsValidObject, and DistanceToPerso.
++
++## Source basis and boundaries
++
++The source layout and operation addresses are summarized in the stable
++[armor reference](../docs/openspace/armor.md). The importer follows Fix.gpt
++through Fix relocation data and validates MMG allocation boundaries. It does
++not infer ownership from the selected level. The reconstructed-data test reads
++the supplied English manor's Fix files and confirmed three definitions with
++piece counts `[7, 5, 5]`; original game data was only read.
++
++The existing shared level armor selector remains the gameplay entry point.
++Field.Position, input remapping, saved-game conversion, and existing scene
++selection state were retained. HUD presentation is still a separate worker's
++scope. Armor-to-OpenSpace reconstruction, Function225's callback, procedure
++432, and exact RNG sequence matching are not included.
++
++The branch coordinates one schema increment (Rete 42 to 43) and one support
++interface increment (54 to 55). Support 55 includes the armor Resources and
++the hit-point API needed by Function224.
++
++## Validation
++
++- `cargo check --locked --offline`, `cargo fmt --all --check`, and
++  `cargo clippy --locked --offline --all-targets -- -D warnings` passed.
++- The narrow actual-data importer passed using
++  `ASTROLABE_GAME_DIR=/home/stephen/Projects/astrolabe/disc`.
++- The source AI node-decode/round-trip/compiler test and existing shared armor
++  selection test passed, including Godot 4.7.2 `--check-only` parsing of
++  generated GDScript. Synthetic Rete save/reload and resource/PNG writer tests
++  also passed.
++- The synthetic native armor resource graph and PNG writer have a focused
++  Rust unit test. The full Godot resource import/export run could not be
++  completed in this executor: Godot's first import attempts to open a local
++  editor socket, which the sandbox denies. No resource-load or runtime armor
++  behavior claim is based on that blocked run.
++- Running the entire `--test ai` binary produced 13 passes and six Godot
++  environment failures. Those failures reported a denied editor socket or
++  denied user config/log writes; they do not pass as gameplay evidence.
++
++The code is a local, unpushed feature-port commit for main integration; it has
++not been cherry-picked into the project main worktree.
+diff --git a/notes/implementation-progress.md b/notes/implementation-progress.md
+index 4ffe3f6..c1d3fd9 100644
+--- a/notes/implementation-progress.md
++++ b/notes/implementation-progress.md
+@@ -1,5 +1,19 @@
+ # Rust implementation evidence
+ 
++2026-10-07 isolated armor/AI feature port: the source-backed Fix armor catalog
++is modeled and imported through Fix relocations and explicit MMG allocation
++boundaries, persisted in Rete 43, and exported as native Godot resources and
++artwork through support interface 55. The main level-scoped armor selector is
++retained. AI gains an iterative exhaustive AST walk and typed square, absolute,
++actor-validity, actor-distance, resistance, repair, armor-count and armored
++damage operations. The actual manor Fix-only import passed and confirmed three
++catalog definitions with piece counts `[7, 5, 5]`; the AI codec/compiler test
++and Godot GDScript syntax preflight passed. Full native armor resource import
++was blocked by the executor's denied local editor socket, so resource-load and
++gameplay runtime acceptance remain pending. This is an isolated unpushed
++feature-port checkpoint, not a main integration claim. See the [detailed
++checkpoint](armor-ai-port-2026-10-07.md).
++
+ 2026-10-03 next opening integration: v5 regenerated support 45 and passed
+ 28/29 affected cases, including actual New Game first path, floor contact,
+ private save preservation, restart and menu return. It then observed the real
+diff --git a/src/godot/ai.rs b/src/godot/ai.rs
+index ae66953..3b52ca1 100644
+--- a/src/godot/ai.rs
++++ b/src/godot/ai.rs
+@@ -432,6 +432,7 @@ fn unresolved_variable(model: &AiModel, index: u16) -> bool {
+ }
+ fn actor_expression(e: &Expression, model: &AiModel) -> bool {
+     match e {
++        Expression::Actor(_) => true,
+         Expression::Variable(index) => {
+             model
+                 .variables
+@@ -446,6 +447,48 @@ fn actor_expression(e: &Expression, model: &AiModel) -> bool {
+         _ => false,
+     }
+ }
++fn actor_target_code(actor: &ActorTarget) -> String {
++    match actor {
++        ActorTarget::Keyword(ActorKeyword::SelfActor) => "character()".into(),
++        ActorTarget::Keyword(ActorKeyword::MainActor) => "main_actor".into(),
++        ActorTarget::Reference(reference) => format!(
++            "character().source_actor_node({})",
++            quoted(reference.path.as_str())
++        ),
++    }
++}
++fn armor_receiver(
++    out: &mut String,
++    model: &AiModel,
++    depth: usize,
++    flow: &mut Flow,
++    selected: bool,
++) -> Result<String> {
++    let local = format!("armor_state_{}", flow.local);
++    flow.local += 1;
++    let pad = "    ".repeat(depth);
++    let exit = flow.exit();
++    let failure = quoted(&format!(
++        "{} requires native shared armor{}",
++        model.path,
++        if selected {
++            " with a selected definition"
++        } else {
++            ""
++        }
++    ));
++    writeln!(
++        out,
++        "{pad}var {local}: Resource = source_armor_state()\n{pad}if {local} == null or not {local}.has_method(\"active\"):\n{pad}    fail_unsupported({failure})\n{pad}    {exit}"
++    )?;
++    if selected {
++        writeln!(
++            out,
++            "{pad}if {local}.call(\"active\") == null:\n{pad}    fail_unsupported({failure})\n{pad}    {exit}"
++        )?;
++    }
++    Ok(local)
++}
+ fn actor_list_capacity(model: &AiModel, index: u16) -> Result<usize> {
+     match model.variables.get(usize::from(index)).map(|v| &v.default) {
+         Some(DesignerValue::ActorList(list)) => Ok(list.slots.len()),
+@@ -499,7 +542,14 @@ fn needs_guard(e: &Expression, model: &AiModel) -> bool {
+         | Expression::DialogIsOver
+         | Expression::MagicPoints
+         | Expression::SelfHitPoints
+-        | Expression::MagicRemovePoints(_) => true,
++        | Expression::MagicRemovePoints(_)
++        | Expression::Square(_)
++        | Expression::AbsoluteValue(_)
++        | Expression::ActorDistance(_)
++        | Expression::IsValidActor(_)
++        | Expression::ApplyArmoredDamage(_)
++        | Expression::ArmorResistance
++        | Expression::ArmorCount => true,
+         Expression::IsInBehavior {
+             actor: ActorKeyword::MainActor,
+             ..
+@@ -550,6 +600,69 @@ fn guarded_expression(
+     let pad = "    ".repeat(depth);
+     let exit = flow.exit();
+     Ok(match e {
++        Expression::IsValidActor(actor) => {
++            let value = guarded_expression(out, actor, model, depth, flow)?;
++            let local = format!("actor_value_{}", flow.local);
++            flow.local += 1;
++            writeln!(out, "{pad}var {local} = {value}")?;
++            format!("(typeof({local}) == TYPE_OBJECT and is_instance_valid({local}))")
++        }
++        Expression::ActorDistance(actor) => {
++            let value = guarded_expression(out, actor, model, depth, flow)?;
++            let id = flow.local;
++            flow.local += 1;
++            writeln!(
++                out,
++                "{pad}var distance_actor_{id} = {value}\n{pad}if typeof(distance_actor_{id}) != TYPE_OBJECT or not is_instance_valid(distance_actor_{id}) or not (distance_actor_{id} is Node3D) or not distance_actor_{id}.is_inside_tree() or not character().is_inside_tree():\n{pad}    fail_unsupported({})\n{pad}    {exit}",
++                quoted(&format!(
++                    "{} distance requires positioned actors",
++                    model.path
++                ))
++            )?;
++            format!(
++                "character().global_position.distance_to((distance_actor_{id} as Node3D).global_position)"
++            )
++        }
++        Expression::Square(value) | Expression::AbsoluteValue(value) => {
++            let value = guarded_expression(out, value, model, depth, flow)?;
++            let local = format!("real_operand_{}", flow.local);
++            flow.local += 1;
++            writeln!(out, "{pad}var {local} := float({value})")?;
++            if matches!(e, Expression::Square(_)) {
++                format!("PackedFloat32Array([{local} * {local}])[0]")
++            } else {
++                format!("PackedFloat32Array([-{local} if {local} <= 0.0 else {local}])[0]")
++            }
++        }
++        Expression::ApplyArmoredDamage(value) => {
++            let value = guarded_expression(out, value, model, depth, flow)?;
++            let id = flow.local;
++            flow.local += 1;
++            let armor = armor_receiver(out, model, depth, flow, false)?;
++            let failure = quoted(&format!(
++                "{} requires native shared armor and main actor hit points for damage",
++                model.path
++            ));
++            writeln!(
++                out,
++                "{pad}var armor_damage_input_{id}: int = int({value})\n{pad}if not {armor}.has_method(\"damage\") or not is_instance_valid(main_actor):\n{pad}    fail_unsupported({failure})\n{pad}    {exit}\n{pad}var armor_hit_points_{id}: Resource = main_actor.get(\"source_hit_points\") as Resource\n{pad}if armor_hit_points_{id} == null or not armor_hit_points_{id}.has_method(\"subtract_damage\") or not armor_hit_points_{id}.has_method(\"can_receive_damage\") or not bool(armor_hit_points_{id}.call(\"can_receive_damage\")):\n{pad}    fail_unsupported({failure})\n{pad}    {exit}\n{pad}var effective_damage_{id}: int = int({armor}.call(\"damage\", armor_damage_input_{id}))\n{pad}if effective_damage_{id} < 0:\n{pad}    fail_unsupported({failure})\n{pad}    {exit}\n{pad}var remaining_hit_points_{id}: int = int(armor_hit_points_{id}.call(\"subtract_damage\", effective_damage_{id}))"
++            )?;
++            format!("remaining_hit_points_{id}")
++        }
++        Expression::ArmorResistance | Expression::ArmorCount => {
++            let armor = armor_receiver(
++                out,
++                model,
++                depth,
++                flow,
++                matches!(e, Expression::ArmorResistance),
++            )?;
++            if matches!(e, Expression::ArmorResistance) {
++                format!("int({armor}.call(\"resistance\"))")
++            } else {
++                format!("{armor}.call(\"definition_count\")")
++            }
++        }
+         Expression::WaypointPosition(reference) => {
+             let value = waypoint_constant(reference);
+             let local = format!("waypoint_position_{}", flow.local);
+@@ -852,6 +965,7 @@ fn guarded_expression(
+ fn expression(e: &Expression, model: &AiModel) -> Result<String> {
+     Ok(match e {
+         Expression::Nobody | Expression::Nowhere => "null".into(),
++        Expression::Actor(actor) => actor_target_code(actor),
+         Expression::Integer(v) => v.to_string(),
+         Expression::Real(v) => format!("{v:?}"),
+         Expression::IntegerCast(value) => format!("int({})", expression(value, model)?),
+@@ -941,6 +1055,16 @@ fn expression(e: &Expression, model: &AiModel) -> Result<String> {
+             }
+         }
+         Expression::MainActorDistance => "distance_to_main_actor()".into(),
++        Expression::Square(_)
++        | Expression::AbsoluteValue(_)
++        | Expression::ActorDistance(_)
++        | Expression::IsValidActor(_)
++        | Expression::ApplyArmoredDamage(_) => {
++            anyhow::bail!("actor or numeric expression requires guarded compilation")
++        }
++        Expression::ArmorResistance | Expression::ArmorCount => {
++            anyhow::bail!("armor query requires guarded compilation")
++        }
+         Expression::SelfHitPoints => "character().source_get_hit_points()".into(),
+         Expression::InventoryWeapon => "character().source_inventory_weapon()".into(),
+         Expression::InventoryQuantity(item) => format!(
+@@ -1727,6 +1851,15 @@ fn statements(
+                     ))
+                 )?;
+             }
++            Statement::SetArmorResistance(rank) => {
++                let rank = guarded_expression(out, rank, model, depth, flow)?;
++                let armor = armor_receiver(out, model, depth, flow, true)?;
++                writeln!(out, "{pad}{armor}.call(\"set_resistance\", int({rank}))")?;
++            }
++            Statement::RepairArmor => {
++                let armor = armor_receiver(out, model, depth, flow, true)?;
++                writeln!(out, "{pad}{armor}.call(\"repair\")")?;
++            }
+             Statement::ArrayAssign {
+                 array,
+                 index,
+diff --git a/src/godot/armor.rs b/src/godot/armor.rs
+new file mode 100644
+index 0000000..fcd7612
+--- /dev/null
++++ b/src/godot/armor.rs
+@@ -0,0 +1,260 @@
++//! Armor catalog definitions become native editable resources, with shared state.
++use super::{Project, disk_path, quoted};
++use crate::model::{armor::*, content::ContentSource, io::Content};
++use anyhow::Result;
++use std::{collections::BTreeMap, fmt::Write as _};
++
++pub(super) fn export(
++    project: &mut Project,
++    source: &mut impl ContentSource,
++    value: &ArmorCatalog,
++) -> Result<()> {
++    value.validate()?;
++    let mut artwork = BTreeMap::new();
++    for image in value
++        .definitions
++        .iter()
++        .flat_map(|v| v.artwork.iter().flatten())
++    {
++        let key = (image.texture.path.clone(), image.color_key);
++        if artwork.contains_key(&key) {
++            continue;
++        }
++        let texture = source.load(&image.texture)?;
++        texture.validate_reference(&image.texture.path)?;
++        let rgba = texture.rgba8(0)?;
++        let rgba = if image.color_key {
++            super::material::keyed_rgba(&texture, &rgba)
++        } else {
++            rgba
++        };
++        let path = disk_path(
++            &project.selection,
++            &image.texture.path,
++            if image.color_key {
++                "armor-keyed.png"
++            } else {
++                "armor.png"
++            },
++        );
++        project.write(
++            path.clone(),
++            &super::material::png(texture.width(), texture.height(), &rgba)?,
++        )?;
++        artwork.insert(
++            key,
++            (format!("image{}", artwork.len()), format!("res://{path}")),
++        );
++    }
++    let resources = value
++        .definitions
++        .iter()
++        .map(|v| v.pieces.len() + 1)
++        .sum::<usize>();
++    let mut text = format!(
++        "[gd_resource type=\"Resource\" load_steps={} format=3]\n",
++        artwork.len() + resources + 4
++    );
++    for (id, script) in [
++        ("catalog", "armor_catalog"),
++        ("definition", "armor_definition"),
++        ("piece", "armor_piece"),
++    ] {
++        writeln!(
++            text,
++            "[ext_resource type=\"Script\" path=\"res://addons/astrolabe/character/{script}.gd\" id=\"{id}\"]"
++        )?;
++    }
++    for (id, path) in artwork.values() {
++        writeln!(
++            text,
++            "[ext_resource type=\"Texture2D\" path={} id=\"{id}\"]",
++            quoted(path)
++        )?;
++    }
++    for (n, definition) in value.definitions.iter().enumerate() {
++        for (p, piece) in definition.pieces.iter().enumerate() {
++            let r = piece.rectangle;
++            writeln!(
++                text,
++                "\n[sub_resource type=\"Resource\" id=\"piece{n}_{p}\"]\nresource_local_to_scene = true\nscript = ExtResource(\"piece\")\nsource_key = {}\nrectangle = Vector4({:?},{:?},{:?},{:?})\nbroken = {}\nstrikes = {}",
++                quoted(&serde_json::to_string(&piece.source)?),
++                r[0],
++                r[1],
++                r[2],
++                r[3],
++                piece.broken,
++                piece.strikes
++            )?;
++        }
++        writeln!(
++            text,
++            "\n[sub_resource type=\"Resource\" id=\"definition{n}\"]\nresource_local_to_scene = true\nscript = ExtResource(\"definition\")\nsource_key = {}",
++            quoted(&serde_json::to_string(&definition.source)?)
++        )?;
++        for (index, name) in ["intact_artwork", "broken_artwork", "background_artwork"]
++            .iter()
++            .enumerate()
++        {
++            if let Some(image) = &definition.artwork[index] {
++                writeln!(
++                    text,
++                    "{name} = ExtResource({})",
++                    quoted(&artwork[&(image.texture.path.clone(), image.color_key)].0)
++                )?;
++            }
++        }
++        let sizes = definition
++            .artwork
++            .iter()
++            .map(|a| {
++                a.as_ref().map_or("Vector2i(0,0)".into(), |a| {
++                    format!("Vector2i({},{})", a.size[0], a.size[1])
++                })
++            })
++            .collect::<Vec<_>>()
++            .join(",");
++        let pieces = (0..definition.pieces.len())
++            .map(|p| format!("SubResource(\"piece{n}_{p}\")"))
++            .collect::<Vec<_>>()
++            .join(",");
++        let factors = definition
++            .damage_factors
++            .iter()
++            .flatten()
++            .map(|n| format!("{n:?}"))
++            .collect::<Vec<_>>()
++            .join(",");
++        let thresholds = definition
++            .break_thresholds
++            .iter()
++            .map(|n| n.to_string())
++            .collect::<Vec<_>>()
++            .join(",");
++        writeln!(
++            text,
++            "artwork_sizes = Array[Vector2i]([{sizes}])\npieces = Array[Resource]([{pieces}])\ndamage_factors = PackedFloat32Array({factors})\nbreak_thresholds = PackedByteArray({thresholds})\nminimum_damage = {}\nbroken_count = {}\nresistance_rank = {}\ncurrent_damage_piece = {}",
++            definition.minimum_damage,
++            definition.broken_count,
++            definition.resistance_rank,
++            definition.current_damage_piece.map_or(-1, i32::from)
++        )?;
++    }
++    let definitions = (0..value.definitions.len())
++        .map(|n| format!("SubResource(\"definition{n}\")"))
++        .collect::<Vec<_>>()
++        .join(",");
++    writeln!(
++        text,
++        "\n[resource]\nresource_local_to_scene = true\nscript = ExtResource(\"catalog\")\nsource_path = {}\ndefinitions = Array[Resource]([{definitions}])\nselected = {}",
++        quoted(value.path.as_str()),
++        value.selected.map_or(-1, i32::from)
++    )?;
++    project.write(
++        disk_path(&project.selection, &value.path, "tres"),
++        text.as_bytes(),
++    )
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++    use crate::model::{
++        AssetPath, AssetRef,
++        ai::{SourceObjectIdentity, SourceRole},
++        content::Collection,
++        texture::{
++            OpenSpaceColorKey, Texture, TextureColors, TextureLevel, TexturePixels, TextureUsage,
++        },
++    };
++
++    #[test]
++    fn armor_catalog_writes_native_resource_graph_and_png_artwork() -> Result<()> {
++        let texture_ref = AssetRef::new("texture:/armor/catalog-test")?;
++        let source = |allocation| SourceObjectIdentity {
++            role: SourceRole::Fix,
++            block: [5, 0],
++            allocation,
++        };
++        let catalog = ArmorCatalog {
++            path: AssetPath::new("fix:/gameplay/armor")?,
++            definitions: vec![ArmorDefinition {
++                source: source(0),
++                artwork: [
++                    Some(ArmorArtwork {
++                        texture: texture_ref.clone(),
++                        size: [2, 2],
++                        color_key: false,
++                    }),
++                    Some(ArmorArtwork {
++                        texture: texture_ref.clone(),
++                        size: [2, 2],
++                        color_key: false,
++                    }),
++                    None,
++                ],
++                pieces: vec![ArmorPiece {
++                    source: source(1),
++                    rectangle: [0.0, 0.0, 1.0, 1.0],
++                    broken: 0,
++                    strikes: 0,
++                    unknown: [0; 2],
++                }],
++                damage_factors: vec![vec![1.0, 0.5]; 5],
++                break_thresholds: [1; 5],
++                minimum_damage: 1,
++                broken_count: 0,
++                resistance_rank: 0,
++                current_damage_piece: None,
++                unknown: [0; 3],
++            }],
++            selected: Some(0),
++        };
++        let texture = Texture {
++            usage: TextureUsage::Material,
++            colors: TextureColors::Components { bits: [8, 8, 8, 8] },
++            levels: vec![TextureLevel {
++                width: 2,
++                height: 2,
++                pixels: TexturePixels::Components(vec![
++                    [240, 220, 160, 255],
++                    [180, 130, 80, 255],
++                    [90, 60, 40, 255],
++                    [30, 20, 10, 255],
++                ]),
++            }],
++            openspace_color_key: OpenSpaceColorKey {
++                rgb: [0, 0, 0],
++                palette_index: -1,
++            },
++        };
++        let mut content = Collection::default();
++        content.insert(&AssetRef::from_path(catalog.path.clone()), catalog.clone())?;
++        content.insert(&texture_ref, texture)?;
++
++        let output = tempfile::tempdir()?;
++        let mut project = Project::new(
++            output.path().join("godot"),
++            crate::model::Selection::hype("armor-test", "en")?,
++        )?;
++        export(&mut project, &mut content, &catalog)?;
++        let resource = std::fs::read_to_string(
++            project
++                .stage
++                .path()
++                .join("generated/hype/shared/gameplay/armor.tres"),
++        )?;
++        assert!(resource.contains("script = ExtResource(\"catalog\")"));
++        assert!(resource.contains("script = ExtResource(\"definition\")"));
++        assert!(resource.contains("script = ExtResource(\"piece\")"));
++        assert!(resource.contains("selected = 0"));
++        let png = std::fs::read(
++            project
++                .stage
++                .path()
++                .join("generated/hype/textures/armor/catalog-test.armor.png"),
++        )?;
++        assert_eq!(&png[..8], b"\x89PNG\r\n\x1a\n");
++        Ok(())
++    }
++}
+diff --git a/src/godot/export.rs b/src/godot/export.rs
+index 50c842b..e4c84ea 100644
+--- a/src/godot/export.rs
++++ b/src/godot/export.rs
+@@ -30,6 +30,9 @@ pub fn export<R: ContentSource>(
+     }
+     for root in roots {
+         match Asset::load(source, root)? {
++            Asset::ArmorCatalog(value) => {
++                super::armor::export(&mut project, source, &value)?;
++            }
+             Asset::ParticleGenerator(value) => {
+                 super::particle::export(&mut project, source, &value, &mut written)?;
+             }
+@@ -77,6 +80,11 @@ pub fn export<R: ContentSource>(
+                 anyhow::bail!("collision export requires its owning scene")
+             }
+             Asset::Scene(scene) => {
++                if let Some(reference) = &scene.armor {
++                    let armor = source.load(reference)?;
++                    armor.validate_reference(&reference.path)?;
++                    super::armor::export(&mut project, source, &armor)?;
++                }
+                 let preview_start = project.preview_instances.len();
+                 for node in &scene.nodes {
+                     if let Some(reference) = &node.perso {
+diff --git a/src/godot/mod.rs b/src/godot/mod.rs
+index c83d786..b53f42d 100644
+--- a/src/godot/mod.rs
++++ b/src/godot/mod.rs
+@@ -71,6 +71,7 @@ pub use export::export;
+ 
+ pub mod ai;
+ mod animation;
++mod armor;
+ mod character;
+ mod sprite;
+ 
+diff --git a/src/godot/scene.rs b/src/godot/scene.rs
+index 2d4b555..bf1dc4c 100644
+--- a/src/godot/scene.rs
++++ b/src/godot/scene.rs
+@@ -42,12 +42,22 @@ impl Project {
+             self.builder,
+             "    var {scene_id}_ui = load(\"res://addons/astrolabe/ui/screen.tscn\").instantiate()\n    {scene_id}.add_child({scene_id}_ui)\n    {scene_id}_ui.owner = {scene_id}"
+         )?;
+-        // Fight_ChangeArmor mutates one shared source pointer. Give each
+-        // generated level one native Resource, rather than actor-local copies.
+-        writeln!(
+-            self.builder,
+-            "    var {scene_id}_armor_state = load(\"res://addons/astrolabe/character/armor_state.gd\").new()\n    {scene_id}_armor_state.resource_local_to_scene = true\n    {scene_id}.set_meta(\"source_armor_state\", {scene_id}_armor_state)"
+-        )?;
++        // Fight_ChangeArmor mutates one shared source pointer. Clone the
++        // Fix-owned catalog once per active scene and retain the existing
++        // level-local selector facade used by compiled AI.
++        if let Some(reference) = &scene.armor {
++            let path = disk_path(&self.selection, &reference.path, "tres");
++            writeln!(
++                self.builder,
++                "    var {scene_id}_armor: Resource = load({}).call(\"clone_for_scene\")\n    {scene_id}_armor.resource_local_to_scene = true\n    {scene_id}.set_meta(\"source_armor_catalog\", {scene_id}_armor)\n    var {scene_id}_armor_state: Resource = load(\"res://addons/astrolabe/character/armor_state.gd\").new()\n    {scene_id}_armor_state.set(\"catalog\", {scene_id}_armor)\n    {scene_id}_armor_state.set(\"selected_index\", int({scene_id}_armor.get(\"selected\")))\n    {scene_id}_armor_state.resource_local_to_scene = true\n    {scene_id}.set_meta(\"source_armor_state\", {scene_id}_armor_state)",
++                quoted(&format!("res://{path}"))
++            )?;
++        } else {
++            writeln!(
++                self.builder,
++                "    var {scene_id}_armor_state = load(\"res://addons/astrolabe/character/armor_state.gd\").new()\n    {scene_id}_armor_state.resource_local_to_scene = true\n    {scene_id}.set_meta(\"source_armor_state\", {scene_id}_armor_state)"
++            )?;
++        }
+         if !self.dialogue_resources.is_empty() {
+             let resources = self
+                 .dialogue_resources
+diff --git a/src/godot/support.rs b/src/godot/support.rs
+index 5f3a2f7..61ecc53 100644
+--- a/src/godot/support.rs
++++ b/src/godot/support.rs
+@@ -5,7 +5,7 @@ use anyhow::{Context, Result, ensure};
+ use serde::{Deserialize, Serialize};
+ use std::{collections::BTreeMap, fs, path::Path};
+ 
+-pub const INTERFACE: u32 = 54;
++pub const INTERFACE: u32 = 55;
+ const PACKAGE: &str = "addons/astrolabe";
+ const RECEIPT: &str = "addons/astrolabe/installed.json";
+ 
+@@ -23,6 +23,12 @@ const SUPPORT: &[(&str, &[u8])] = assets![
+     "addons/astrolabe/audio/emitter.gd.uid",
+     "addons/astrolabe/character/character.gd",
+     "addons/astrolabe/character/armor_state.gd",
++    "addons/astrolabe/character/armor_catalog.gd",
++    "addons/astrolabe/character/armor_catalog.gd.uid",
++    "addons/astrolabe/character/armor_definition.gd",
++    "addons/astrolabe/character/armor_definition.gd.uid",
++    "addons/astrolabe/character/armor_piece.gd",
++    "addons/astrolabe/character/armor_piece.gd.uid",
+     "addons/astrolabe/character/particle_source.gd",
+     "addons/astrolabe/character/particle_source.gd.uid",
+     "addons/astrolabe/character/particle_generator.gd",
+diff --git a/src/model/ai.rs b/src/model/ai.rs
+index fc819b8..d0848fc 100644
+--- a/src/model/ai.rs
++++ b/src/model/ai.rs
+@@ -9,6 +9,9 @@ use super::{
+ use anyhow::{Result, ensure};
+ use serde::{Deserialize, Serialize};
+ 
++pub mod walk;
++use walk::AstNode;
++
+ #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+ pub struct AiModel {
+     pub path: AssetPath,
+@@ -205,9 +208,12 @@ pub enum Statement {
+     /// TransparentDisplay enables actor opacity; DefaultDisplay disables it.
+     SetTransparentDisplay(bool),
+     /// Fight_ChangeArmor selects the shared source armor definition by byte index.
+-    /// The current native slice retains the index on the level-local state;
+-    /// armor.ini definitions and their resistance/artwork data remain separate.
++    /// Each active level binds the Fix-owned catalog through shared state.
+     SelectArmor(Expression),
++    /// Fight_ChangeArmorResistance changes the selected Fix definition's rank.
++    SetArmorResistance(Expression),
++    /// Fight_RepairArmor clears piece damage while retaining the current piece.
++    RepairArmor,
+     ChangeSighting(Expression),
+     /// Camera procedure 160 stores a keyword or referenced target actor.
+     CameraChangeTargetedPerso {
+@@ -312,10 +318,15 @@ pub enum Expression {
+     Nobody,
+     /// Source Keyword_Nowhere: an absent waypoint reference.
+     Nowhere,
++    /// A source actor handle or one of the two AI actor keywords.
++    Actor(ActorTarget),
+     Integer(i32),
+     Real(f32),
+     /// Source Func_Int truncates a real-valued expression to an integer.
+     IntegerCast(Box<Expression>),
++    /// Func_Square and Func_AbsoluteValue return a rounded source real.
++    Square(Box<Expression>),
++    AbsoluteValue(Box<Expression>),
+     /// Source vector literal (category 16); components remain source-space.
+     Vector(Box<[Expression; 3]>),
+     /// Current actor's world position in source coordinates.
+@@ -389,6 +400,15 @@ pub enum Expression {
+         axis: VectorAxis,
+     },
+     MainActorDistance,
++    /// Func_DistanceToPerso resolves a typed actor operand from the active scene.
++    ActorDistance(Box<Expression>),
++    /// Cond_IsValidObject observes whether its actor handle is non-null/valid.
++    IsValidActor(Box<Expression>),
++    /// Func_ApplyArmoredDamage mutates shared armor and returns remaining main life.
++    ApplyArmoredDamage(Box<Expression>),
++    /// Source functions read selected armor state and the shared definition count.
++    ArmorResistance,
++    ArmorCount,
+     /// Func_GetHitPoints(Me): read the current actor's mutable life value.
+     SelfHitPoints,
+     /// Source inventory functions operate on the game inventory, not on a
+@@ -608,136 +628,83 @@ impl Content for AiModel {
+     }
+ }
+ impl AiModel {
+-    pub fn particle_generators(&self) -> Vec<AssetRef<super::particle::ParticleGenerator>> {
+-        fn visit(
+-            statements: &[Statement],
+-            out: &mut Vec<AssetRef<super::particle::ParticleGenerator>>,
+-        ) {
+-            for statement in statements {
+-                match statement {
+-                    Statement::SetParticleGenerator(reference) => {
+-                        if !out.contains(reference) {
+-                            out.push(reference.clone());
+-                        }
+-                    }
+-                    Statement::If {
+-                        then, otherwise, ..
+-                    } => {
+-                        visit(then, out);
+-                        if let Some(branch) = otherwise {
+-                            visit(branch, out);
+-                        }
+-                    }
+-                    _ => {}
+-                }
+-            }
+-        }
+-        let mut out = Vec::new();
+-        for set in [&self.normal, &self.reflex].into_iter().flatten() {
+-            for behavior in &set.behaviors {
+-                for script in behavior
++    fn scripts(&self) -> Vec<&Script> {
++        [&self.normal, &self.reflex]
++            .into_iter()
++            .flatten()
++            .flat_map(|set| &set.behaviors)
++            .flat_map(|behavior| {
++                behavior
+                     .rules
+                     .iter()
+                     .flatten()
+                     .chain(behavior.schedule.iter())
++            })
++            .collect()
++    }
++
++    pub fn particle_generators(&self) -> Vec<AssetRef<super::particle::ParticleGenerator>> {
++        let mut out = Vec::new();
++        for script in self.scripts() {
++            for (node, _) in script.walk() {
++                if let AstNode::Statement(Statement::SetParticleGenerator(reference)) = node
++                    && !out.contains(reference)
+                 {
+-                    visit(&script.statements, &mut out);
++                    out.push(reference.clone());
+                 }
+             }
+         }
+         out
+     }
+     pub fn object_templates(&self) -> Vec<AssetRef<Perso>> {
+-        fn visit(statements: &[Statement], out: &mut Vec<AssetRef<Perso>>) {
+-            for statement in statements {
+-                match statement {
+-                    Statement::ExecuteActionAndGenerateObject { template, .. } => {
+-                        if !out.contains(template) {
+-                            out.push(template.clone());
+-                        }
+-                    }
+-                    Statement::If {
+-                        then, otherwise, ..
+-                    } => {
+-                        visit(then, out);
+-                        if let Some(otherwise) = otherwise {
+-                            visit(otherwise, out);
+-                        }
+-                    }
+-                    _ => {}
+-                }
+-            }
+-        }
+         let mut out = Vec::new();
+-        for set in [&self.normal, &self.reflex].into_iter().flatten() {
+-            for behavior in &set.behaviors {
+-                for script in behavior
+-                    .rules
+-                    .iter()
+-                    .flatten()
+-                    .chain(behavior.schedule.iter())
++        for script in self.scripts() {
++            for (node, _) in script.walk() {
++                if let AstNode::Statement(Statement::ExecuteActionAndGenerateObject {
++                    template,
++                    ..
++                }) = node
++                    && !out.contains(template)
+                 {
+-                    visit(&script.statements, &mut out);
++                    out.push(template.clone());
+                 }
+             }
+         }
+         out
+     }
+     pub fn actor_field_writes(&self) -> Vec<(AssetRef<Perso>, u16)> {
+-        fn visit(statements: &[Statement], out: &mut Vec<(AssetRef<Perso>, u16)>) {
+-            for statement in statements {
+-                match statement {
+-                    Statement::ActorFieldAssign {
++        let mut out = Vec::new();
++        for script in self.scripts() {
++            for (node, _) in script.walk() {
++                let entry = match node {
++                    AstNode::Statement(Statement::ActorFieldAssign {
+                         actor, variable, ..
+-                    } => {
+-                        let entry = (actor.clone(), *variable);
+-                        if !out.contains(&entry) {
+-                            out.push(entry);
+-                        }
+-                    }
+-                    Statement::Increment {
++                    })
++                    | AstNode::Statement(Statement::Increment {
+                         target: FieldTarget::ActorField { actor, variable },
+-                    }
+-                    | Statement::Decrement {
++                    })
++                    | AstNode::Statement(Statement::Decrement {
+                         target: FieldTarget::ActorField { actor, variable },
+-                    } => {
+-                        let entry = (actor.clone(), *variable);
+-                        if !out.contains(&entry) {
+-                            out.push(entry);
+-                        }
+-                    }
+-                    Statement::If {
+-                        then, otherwise, ..
+-                    } => {
+-                        visit(then, out);
+-                        if let Some(otherwise) = otherwise {
+-                            visit(otherwise, out);
+-                        }
+-                    }
+-                    _ => {}
+-                }
+-            }
+-        }
+-        let mut out = Vec::new();
+-        for set in [&self.normal, &self.reflex].into_iter().flatten() {
+-            for behavior in &set.behaviors {
+-                for script in behavior
+-                    .rules
+-                    .iter()
+-                    .flatten()
+-                    .chain(behavior.schedule.iter())
++                    }) => Some((actor.clone(), *variable)),
++                    _ => None,
++                };
++                if let Some(entry) = entry
++                    && !out.contains(&entry)
+                 {
+-                    visit(&script.statements, &mut out);
++                    out.push(entry);
+                 }
+             }
+         }
+         out
+     }
+-    pub fn actor_field_targets(&self) -> Vec<AssetRef<Perso>> {
++    pub fn actor_field_reads(&self) -> Vec<(AssetRef<Perso>, u16)> {
+         let mut out = Vec::new();
+-        for (actor, _) in self.actor_field_accesses() {
+-            if !out.contains(&actor) {
+-                out.push(actor);
++        for expression in self.expressions() {
++            if let Expression::ActorFieldRead { actor, variable } = expression {
++                let entry = (actor.clone(), *variable);
++                if !out.contains(&entry) {
++                    out.push(entry);
++                }
+             }
+         }
+         out
+@@ -751,144 +718,24 @@ impl AiModel {
+         }
+         out
+     }
+-    pub fn actor_field_reads(&self) -> Vec<(AssetRef<Perso>, u16)> {
++    pub fn actor_field_targets(&self) -> Vec<AssetRef<Perso>> {
+         let mut out = Vec::new();
+-        for expression in self.expressions() {
+-            if let Expression::ActorFieldRead { actor, variable } = expression {
+-                let entry = (actor.clone(), *variable);
+-                if !out.contains(&entry) {
+-                    out.push(entry);
+-                }
++        for (actor, _) in self.actor_field_accesses() {
++            if !out.contains(&actor) {
++                out.push(actor);
+             }
+         }
+         out
+     }
+     pub fn expressions(&self) -> Vec<&Expression> {
+-        fn expression<'a>(e: &'a Expression, out: &mut Vec<&'a Expression>) {
+-            out.push(e);
+-            match e {
+-                Expression::Compare { left, right, .. }
+-                | Expression::And(left, right)
+-                | Expression::Or(left, right)
+-                | Expression::Multiply(left, right)
+-                | Expression::Plus(left, right)
+-                | Expression::VectorPlus(left, right)
+-                | Expression::Minus(left, right)
+-                | Expression::Divide(left, right)
+-                | Expression::TimeElapsed {
+-                    start: left,
+-                    duration: right,
+-                }
+-                | Expression::RandomInt {
+-                    lower: left,
+-                    upper: right,
+-                }
+-                | Expression::InventoryRemove {
+-                    item: left,
+-                    count: right,
+-                }
+-                | Expression::VectorCos(left, right) => {
+-                    expression(left, out);
+-                    expression(right, out);
+-                }
+-                Expression::Not(v)
+-                | Expression::Negate(v)
+-                | Expression::IsInAction(v)
+-                | Expression::InventoryQuantity(v)
+-                | Expression::MagicRemovePoints(v)
+-                | Expression::ActorListContains { actor: v, .. } => expression(v, out),
+-                Expression::Vector(values) => {
+-                    for value in values.iter() {
+-                        expression(value, out);
+-                    }
+-                }
+-                Expression::VectorComponent { vector, .. } => expression(vector, out),
+-                Expression::ArrayElement { array, index } => {
+-                    expression(array, out);
+-                    expression(index, out);
+-                }
+-                _ => {}
+-            }
+-        }
+-        fn statements<'a>(values: &'a [Statement], out: &mut Vec<&'a Expression>) {
+-            for s in values {
+-                match s {
+-                    Statement::If {
+-                        condition,
+-                        then,
+-                        otherwise,
+-                    } => {
+-                        expression(condition, out);
+-                        statements(then, out);
+-                        if let Some(v) = otherwise {
+-                            statements(v, out);
+-                        }
+-                    }
+-                    Statement::Assign { value, .. }
+-                    | Statement::ActorFieldAssign { value, .. }
+-                    | Statement::MainActorFieldAssign { value, .. }
+-                    | Statement::VectorComponentAssign { value, .. }
+-                    | Statement::SubtractAssign { value, .. }
+-                    | Statement::AddAssign { value, .. }
+-                    | Statement::Turn {
+-                        degrees_per_second: value,
+-                    }
+-                    | Statement::IncrementalTurnToward { frames: value, .. }
+-                    | Statement::ChangeSighting(value)
+-                    | Statement::SetTransparency(value)
+-                    | Statement::SetVectorSpeed(value)
+-                    | Statement::AddWind(value)
+-                    | Statement::SetImpulse(value)
+-                    | Statement::CameraChangeState { state: value, .. }
+-                    | Statement::SetActorAbsolutePosition {
+-                        position: value, ..
+-                    }
+-                    | Statement::SetSelfAbsolutePosition(value) => expression(value, out),
+-                    Statement::ArrayAssign {
+-                        array,
+-                        index,
+-                        value,
+-                    } => {
+-                        expression(array, out);
+-                        expression(index, out);
+-                        expression(value, out);
+-                    }
+-                    Statement::Wait { milliseconds } => expression(milliseconds, out),
+-                    Statement::WaitFrames(frames) => expression(frames, out),
+-                    Statement::ChangeAction(a) | Statement::ExecuteAction(a) => expression(a, out),
+-                    Statement::ExecuteActionAndGenerateObject { action, vector, .. } => {
+-                        expression(action, out);
+-                        expression(vector, out);
+-                    }
+-                    Statement::SoundFadeMusic { arg0, arg1 } => {
+-                        expression(arg0, out);
+-                        expression(arg1, out);
+-                    }
+-                    Statement::SetHudVisible { visible, .. }
+-                    | Statement::ScrollDialog(visible)
+-                    | Statement::RunDialog { mode: visible, .. } => expression(visible, out),
+-                    Statement::PositionDialog { x, y } => {
+-                        expression(x, out);
+-                        expression(y, out);
+-                    }
+-                    _ => {}
+-                }
+-            }
+-        }
+-        let mut out = Vec::new();
+-        for set in [&self.normal, &self.reflex].into_iter().flatten() {
+-            for behavior in &set.behaviors {
+-                for script in behavior
+-                    .rules
+-                    .iter()
+-                    .flatten()
+-                    .chain(behavior.schedule.iter())
+-                {
+-                    statements(&script.statements, &mut out);
+-                }
+-            }
+-        }
+-        out
++        self.scripts()
++            .into_iter()
++            .flat_map(Script::walk)
++            .filter_map(|(node, _)| match node {
++                AstNode::Expression(expression) => Some(expression),
++                AstNode::Statement(_) => None,
++            })
++            .collect()
+     }
+     pub fn state_references(&self) -> Vec<&StateRef> {
+         let mut out: Vec<_> = self
+@@ -924,68 +771,30 @@ impl AiModel {
+             .collect()
+     }
+     fn behavior_references_with_owner(&self) -> Vec<(&BehaviorRef, bool)> {
+-        fn visit<'a>(statements: &'a [Statement], out: &mut Vec<(&'a BehaviorRef, bool)>) {
+-            for statement in statements {
+-                match statement {
+-                    Statement::ChangeBehavior { target, .. } => out.push((target, true)),
+-                    Statement::If {
+-                        then, otherwise, ..
+-                    } => {
+-                        visit(then, out);
+-                        if let Some(otherwise) = otherwise {
+-                            visit(otherwise, out);
+-                        }
++        let mut out = Vec::new();
++        let mut queries = Vec::new();
++        for script in self.scripts() {
++            for (node, _) in script.walk() {
++                match node {
++                    AstNode::Statement(Statement::ChangeBehavior { target, .. }) => {
++                        out.push((target, true));
++                    }
++                    AstNode::Expression(Expression::IsInBehavior { target, .. }) => {
++                        queries.push((target, false));
+                     }
+                     _ => {}
+                 }
+             }
+         }
+-        let mut out = Vec::new();
+-        for set in [&self.normal, &self.reflex].into_iter().flatten() {
+-            for behavior in &set.behaviors {
+-                for script in behavior
+-                    .rules
+-                    .iter()
+-                    .flatten()
+-                    .chain(behavior.schedule.iter())
+-                {
+-                    visit(&script.statements, &mut out);
+-                }
+-            }
+-        }
+-        out.extend(self.expressions().into_iter().filter_map(|e| match e {
+-            Expression::IsInBehavior { target, .. } => Some((target, false)),
+-            _ => None,
+-        }));
++        out.extend(queries);
+         out
+     }
+     pub fn sound_events(&self) -> Vec<&SoundEventLink> {
+-        fn visit<'a>(statements: &'a [Statement], out: &mut Vec<&'a SoundEventLink>) {
+-            for statement in statements {
+-                match statement {
+-                    Statement::Sound { event: Some(event) } => out.push(event),
+-                    Statement::If {
+-                        then, otherwise, ..
+-                    } => {
+-                        visit(then, out);
+-                        if let Some(otherwise) = otherwise {
+-                            visit(otherwise, out);
+-                        }
+-                    }
+-                    _ => {}
+-                }
+-            }
+-        }
+         let mut out = Vec::new();
+-        for set in [&self.normal, &self.reflex].into_iter().flatten() {
+-            for behavior in &set.behaviors {
+-                for script in behavior
+-                    .rules
+-                    .iter()
+-                    .flatten()
+-                    .chain(behavior.schedule.iter())
+-                {
+-                    visit(&script.statements, &mut out);
++        for script in self.scripts() {
++            for (node, _) in script.walk() {
++                if let AstNode::Statement(Statement::Sound { event: Some(event) }) = node {
++                    out.push(event);
+                 }
+             }
+         }
+@@ -1049,124 +858,25 @@ impl DesignerValue {
+ }
+ impl Script {
+     pub fn unsupported_fragments(&self) -> Vec<&UnsupportedFragment> {
+-        fn expression<'a>(e: &'a Expression, out: &mut Vec<&'a UnsupportedFragment>) {
+-            match e {
+-                Expression::Unsupported(f) => out.push(f),
+-                Expression::Compare { left, right, .. }
+-                | Expression::And(left, right)
+-                | Expression::Or(left, right)
+-                | Expression::Multiply(left, right)
+-                | Expression::Plus(left, right)
+-                | Expression::VectorPlus(left, right)
+-                | Expression::Minus(left, right)
+-                | Expression::Divide(left, right)
+-                | Expression::TimeElapsed {
+-                    start: left,
+-                    duration: right,
+-                }
+-                | Expression::RandomInt {
+-                    lower: left,
+-                    upper: right,
+-                }
+-                | Expression::InventoryRemove {
+-                    item: left,
+-                    count: right,
+-                }
+-                | Expression::VectorCos(left, right) => {
+-                    expression(left, out);
+-                    expression(right, out);
+-                }
+-                Expression::Not(v)
+-                | Expression::Negate(v)
+-                | Expression::IsInAction(v)
+-                | Expression::MagicRemovePoints(v)
+-                | Expression::ActorListContains { actor: v, .. } => expression(v, out),
+-                Expression::Vector(values) => {
+-                    for value in values.iter() {
+-                        expression(value, out);
+-                    }
+-                }
+-                Expression::VectorComponent { vector, .. } => expression(vector, out),
+-                Expression::ArrayElement { array, index } => {
+-                    expression(array, out);
+-                    expression(index, out);
+-                }
++        self.walk()
++            .filter_map(|(node, _)| match node {
++                AstNode::Statement(Statement::Unsupported(fragment))
++                | AstNode::Expression(Expression::Unsupported(fragment)) => Some(fragment),
++                _ => None,
++            })
++            .collect()
++    }
++    pub fn validate(&self, variables: usize) -> Result<()> {
++        let mut walked = 0usize;
++        for (node, depth) in self.walk() {
++            walked += 1;
++            ensure!(depth <= 64 && walked <= 65535, "excessive AI tree");
++            match node {
++                AstNode::Statement(Statement::Unsupported(fragment))
++                | AstNode::Expression(Expression::Unsupported(fragment)) => fragment.validate()?,
+                 _ => {}
+             }
+         }
+-        fn block<'a>(statements: &'a [Statement], out: &mut Vec<&'a UnsupportedFragment>) {
+-            for statement in statements {
+-                match statement {
+-                    Statement::Unsupported(f) => out.push(f),
+-                    Statement::If {
+-                        condition,
+-                        then,
+-                        otherwise,
+-                    } => {
+-                        expression(condition, out);
+-                        block(then, out);
+-                        if let Some(otherwise) = otherwise {
+-                            block(otherwise, out);
+-                        }
+-                    }
+-                    Statement::Assign { value, .. }
+-                    | Statement::ActorFieldAssign { value, .. }
+-                    | Statement::MainActorFieldAssign { value, .. }
+-                    | Statement::SubtractAssign { value, .. }
+-                    | Statement::AddAssign { value, .. }
+-                    | Statement::ChangeAction(value)
+-                    | Statement::ExecuteAction(value)
+-                    | Statement::WaitFrames(value)
+-                    | Statement::Turn {
+-                        degrees_per_second: value,
+-                    }
+-                    | Statement::IncrementalTurnToward { frames: value, .. }
+-                    | Statement::ChangeSighting(value)
+-                    | Statement::SetTransparency(value)
+-                    | Statement::SetVectorSpeed(value)
+-                    | Statement::AddWind(value)
+-                    | Statement::SetImpulse(value)
+-                    | Statement::CameraChangeState { state: value, .. }
+-                    | Statement::SetActorAbsolutePosition {
+-                        position: value, ..
+-                    }
+-                    | Statement::SetSelfAbsolutePosition(value)
+-                    | Statement::Wait {
+-                        milliseconds: value,
+-                    } => expression(value, out),
+-                    Statement::ExecuteActionAndGenerateObject { action, vector, .. } => {
+-                        expression(action, out);
+-                        expression(vector, out);
+-                    }
+-                    Statement::ArrayAssign {
+-                        array,
+-                        index,
+-                        value,
+-                    } => {
+-                        expression(array, out);
+-                        expression(index, out);
+-                        expression(value, out);
+-                    }
+-                    Statement::SoundFadeMusic { arg0, arg1 } => {
+-                        expression(arg0, out);
+-                        expression(arg1, out);
+-                    }
+-                    Statement::SetHudVisible { visible, .. }
+-                    | Statement::ScrollDialog(visible)
+-                    | Statement::RunDialog { mode: visible, .. } => expression(visible, out),
+-                    Statement::PositionDialog { x, y } => {
+-                        expression(x, out);
+-                        expression(y, out);
+-                    }
+-                    _ => {}
+-                }
+-            }
+-        }
+-        let mut out = Vec::new();
+-        block(&self.statements, &mut out);
+-        out
+-    }
+-    pub fn validate(&self, variables: usize) -> Result<()> {
+         fn expression(
+             e: &Expression,
+             variables: usize,
+@@ -1181,6 +891,12 @@ impl Script {
+                 Expression::WaypointPosition(r) => {
+                     ensure!(r.path.member().is_none(), "waypoint is a member")
+                 }
++                Expression::Actor(ActorTarget::Reference(actor)) => {
++                    ensure!(
++                        actor.path.member().is_none(),
++                        "actor expression is a member"
++                    )
++                }
+                 Expression::Variable(id) => {
+                     ensure!(usize::from(*id) < variables, "AI variable out of range")
+                 }
+@@ -1231,6 +947,11 @@ impl Script {
+                 Expression::Not(value)
+                 | Expression::Negate(value)
+                 | Expression::IsInAction(value)
++                | Expression::Square(value)
++                | Expression::AbsoluteValue(value)
++                | Expression::ActorDistance(value)
++                | Expression::IsValidActor(value)
++                | Expression::ApplyArmoredDamage(value)
+                 | Expression::InventoryQuantity(value)
+                 | Expression::MagicRemovePoints(value)
+                 | Expression::VectorComponent { vector: value, .. } => {
+@@ -1349,6 +1070,9 @@ impl Script {
+                     Statement::Wait { milliseconds } => {
+                         expression(milliseconds, variables, depth + 1, count)?
+                     }
++                    Statement::SelectArmor(index) | Statement::SetArmorResistance(index) => {
++                        expression(index, variables, depth + 1, count)?
++                    }
+                     Statement::WaitFrames(frames) => {
+                         expression(frames, variables, depth + 1, count)?
+                     }
+diff --git a/src/model/ai/walk.rs b/src/model/ai/walk.rs
+new file mode 100644
+index 0000000..94e4ab2
+--- /dev/null
++++ b/src/model/ai/walk.rs
+@@ -0,0 +1,229 @@
++//! One exhaustive ordered traversal for inspection, dependency collection, and validation.
++use super::{Expression, Script, Statement};
++
++#[derive(Clone, Copy)]
++pub enum AstNode<'a> {
++    Statement(&'a Statement),
++    Expression(&'a Expression),
++}
++
++pub struct AstWalk<'a> {
++    pending: Vec<(AstNode<'a>, usize)>,
++}
++
++impl Script {
++    /// Preorder traversal in source evaluation order with structural depth.
++    /// The explicit stack lets validation reject deep trees before recursive
++    /// codec/compiler paths inspect them.
++    pub fn walk(&self) -> AstWalk<'_> {
++        AstWalk {
++            pending: self
++                .statements
++                .iter()
++                .rev()
++                .map(|statement| (AstNode::Statement(statement), 0))
++                .collect(),
++        }
++    }
++}
++
++impl<'a> AstWalk<'a> {
++    fn expressions(&mut self, depth: usize, values: &[&'a Expression]) {
++        self.pending.extend(
++            values
++                .iter()
++                .rev()
++                .map(|value| (AstNode::Expression(value), depth)),
++        );
++    }
++}
++
++impl<'a> Iterator for AstWalk<'a> {
++    type Item = (AstNode<'a>, usize);
++
++    fn next(&mut self) -> Option<Self::Item> {
++        let (node, depth) = self.pending.pop()?;
++        let child_depth = depth + 1;
++        match node {
++            AstNode::Statement(statement) => match statement {
++                Statement::If {
++                    condition,
++                    then,
++                    otherwise,
++                } => {
++                    if let Some(otherwise) = otherwise {
++                        self.pending.extend(
++                            otherwise
++                                .iter()
++                                .rev()
++                                .map(|statement| (AstNode::Statement(statement), child_depth)),
++                        );
++                    }
++                    self.pending.extend(
++                        then.iter()
++                            .rev()
++                            .map(|statement| (AstNode::Statement(statement), child_depth)),
++                    );
++                    self.pending
++                        .push((AstNode::Expression(condition), child_depth));
++                }
++                Statement::Assign { value, .. }
++                | Statement::ActorFieldAssign { value, .. }
++                | Statement::MainActorFieldAssign { value, .. }
++                | Statement::SubtractAssign { value, .. }
++                | Statement::AddAssign { value, .. }
++                | Statement::VectorComponentAssign { value, .. }
++                | Statement::Wait {
++                    milliseconds: value,
++                }
++                | Statement::WaitFrames(value)
++                | Statement::ChangeAction(value)
++                | Statement::ExecuteAction(value)
++                | Statement::Turn {
++                    degrees_per_second: value,
++                }
++                | Statement::IncrementalTurnToward { frames: value, .. }
++                | Statement::SetVectorSpeed(value)
++                | Statement::AddWind(value)
++                | Statement::SetImpulse(value)
++                | Statement::SetLaserPointerSniperMode(value)
++                | Statement::SetTransparency(value)
++                | Statement::SelectArmor(value)
++                | Statement::SetArmorResistance(value)
++                | Statement::ChangeSighting(value)
++                | Statement::CameraChangeState { state: value, .. }
++                | Statement::SetActorAbsolutePosition {
++                    position: value, ..
++                }
++                | Statement::SetSelfAbsolutePosition(value)
++                | Statement::RunDialog { mode: value, .. }
++                | Statement::ScrollDialog(value)
++                | Statement::SetHudVisible { visible: value, .. } => {
++                    self.expressions(child_depth, &[value]);
++                }
++                Statement::ArrayAssign {
++                    array,
++                    index,
++                    value,
++                } => self.expressions(child_depth, &[array, index, value]),
++                Statement::PositionDialog { x, y } => self.expressions(child_depth, &[x, y]),
++                Statement::ExecuteActionAndGenerateObject { action, vector, .. } => {
++                    self.expressions(child_depth, &[action, vector]);
++                }
++                Statement::SoundFadeMusic { arg0, arg1 } => {
++                    self.expressions(child_depth, &[arg0, arg1]);
++                }
++                Statement::Unsupported(_)
++                | Statement::Increment { .. }
++                | Statement::Decrement { .. }
++                | Statement::ChangeBehavior { .. }
++                | Statement::ResetRoute(_)
++                | Statement::GoOverRoute(_)
++                | Statement::GoRelative
++                | Statement::KillSelf
++                | Statement::JumpAbsolute
++                | Statement::JumpWithoutAddingSpeed
++                | Statement::SetParticleGeneratorEnabled(_)
++                | Statement::SetParticleGenerator(_)
++                | Statement::SetLaserPointerActive(_)
++                | Statement::SetDisplayVisible(_)
++                | Statement::SetTransparentDisplay(_)
++                | Statement::RepairArmor
++                | Statement::CameraChangeTargetedPerso { .. }
++                | Statement::CameraUpdatePosition { .. }
++                | Statement::ActorListAdd { .. }
++                | Statement::SetChannelActive { .. }
++                | Statement::ToggleWideScreen
++                | Statement::SelectDialog
++                | Statement::EndDialog
++                | Statement::ChangeDialogBehavior
++                | Statement::WaitEndOfAction
++                | Statement::WaitEndOfAnimation
++                | Statement::Sound { .. }
++                | Statement::Noop => {}
++            },
++            AstNode::Expression(expression) => match expression {
++                Expression::IntegerCast(value)
++                | Expression::Square(value)
++                | Expression::AbsoluteValue(value)
++                | Expression::ActorDistance(value)
++                | Expression::IsValidActor(value)
++                | Expression::ApplyArmoredDamage(value)
++                | Expression::IsInAction(value)
++                | Expression::Not(value)
++                | Expression::Negate(value)
++                | Expression::InventoryQuantity(value)
++                | Expression::MagicRemovePoints(value)
++                | Expression::ActorListContains { actor: value, .. }
++                | Expression::VectorComponent { vector: value, .. } => {
++                    self.expressions(child_depth, &[value]);
++                }
++                Expression::Vector(values) => {
++                    self.expressions(child_depth, &[&values[0], &values[1], &values[2]]);
++                }
++                Expression::TimeElapsed {
++                    start: left,
++                    duration: right,
++                }
++                | Expression::ArrayElement {
++                    array: left,
++                    index: right,
++                }
++                | Expression::InventoryRemove {
++                    item: left,
++                    count: right,
++                }
++                | Expression::RandomInt {
++                    lower: left,
++                    upper: right,
++                }
++                | Expression::Compare { left, right, .. }
++                | Expression::VectorCos(left, right)
++                | Expression::Multiply(left, right)
++                | Expression::Plus(left, right)
++                | Expression::VectorPlus(left, right)
++                | Expression::Minus(left, right)
++                | Expression::Divide(left, right)
++                | Expression::And(left, right)
++                | Expression::Or(left, right) => self.expressions(child_depth, &[left, right]),
++                Expression::Unsupported(_)
++                | Expression::AbsentButton(_)
++                | Expression::Nobody
++                | Expression::Nowhere
++                | Expression::Actor(_)
++                | Expression::Integer(_)
++                | Expression::Real(_)
++                | Expression::SelfPosition
++                | Expression::SelfPositionField
++                | Expression::WaypointPosition(_)
++                | Expression::GameTime
++                | Expression::SeePerso { .. }
++                | Expression::Variable(_)
++                | Expression::Action(_)
++                | Expression::ActionFinished
++                | Expression::DialogIsOver
++                | Expression::CollideWithGround
++                | Expression::CollideWithNothing
++                | Expression::CollidePersoZdeNoWithTypeZde { .. }
++                | Expression::CollideWithSlope
++                | Expression::IsTypeOfGmtCollide(_)
++                | Expression::InTopOfJump
++                | Expression::ActorFieldRead { .. }
++                | Expression::SelfFieldRead(_)
++                | Expression::MainActorFieldRead(_)
++                | Expression::IsInBehavior { .. }
++                | Expression::Button { .. }
++                | Expression::MainActorDistance
++                | Expression::SelfHitPoints
++                | Expression::ArmorResistance
++                | Expression::ArmorCount
++                | Expression::InventoryWeapon
++                | Expression::MagicCurrentSpell
++                | Expression::MagicPoints
++                | Expression::LaserDirection
++                | Expression::SelfSighting => {}
++            },
++        }
++        Some((node, depth))
++    }
++}
+diff --git a/src/model/armor.rs b/src/model/armor.rs
+new file mode 100644
+index 0000000..51f3544
+--- /dev/null
++++ b/src/model/armor.rs
+@@ -0,0 +1,138 @@
++//! Shared Fix-owned armor definitions and their initial mutable state.
++use super::{
++    AssetPath, AssetRef, PackageRole,
++    ai::{SourceObjectIdentity, SourceRole},
++    io::Content,
++    texture::Texture,
++};
++use anyhow::{Result, ensure};
++use serde::{Deserialize, Serialize};
++
++/// Fight_ChangeArmor selects from this ordered Fix-owned catalog globally.
++#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
++pub struct ArmorCatalog {
++    pub path: AssetPath,
++    pub definitions: Vec<ArmorDefinition>,
++    /// Source initialization selects the first definition when one exists.
++    pub selected: Option<u8>,
++}
++
++#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
++pub struct ArmorDefinition {
++    pub source: SourceObjectIdentity,
++    /// Intact, broken, and optional background artwork, in source order.
++    pub artwork: [Option<ArmorArtwork>; 3],
++    pub pieces: Vec<ArmorPiece>,
++    /// Five resistance ranks, each indexed by the number of broken pieces.
++    pub damage_factors: Vec<Vec<f32>>,
++    pub break_thresholds: [u8; 5],
++    pub minimum_damage: u8,
++    pub broken_count: u8,
++    pub resistance_rank: u8,
++    pub current_damage_piece: Option<u8>,
++    pub unknown: [u8; 3],
++}
++
++#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
++pub struct ArmorArtwork {
++    pub texture: AssetRef<Texture>,
++    pub size: [u32; 2],
++    pub color_key: bool,
++}
++
++#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
++pub struct ArmorPiece {
++    pub source: SourceObjectIdentity,
++    /// Source normalized rectangle endpoints: u0, v0, u1, v1.
++    /// V increases upward in the engine; target presentation may flip it.
++    pub rectangle: [f32; 4],
++    pub broken: u8,
++    pub strikes: u8,
++    pub unknown: [u8; 2],
++}
++
++impl Content for ArmorCatalog {
++    const KIND: &'static str = "armor-catalog";
++
++    fn identity(&self) -> Option<&AssetPath> {
++        Some(&self.path)
++    }
++
++    fn validate(&self) -> Result<()> {
++        ensure!(
++            self.path.role() == PackageRole::Fix && self.definitions.len() <= 255,
++            "invalid armor catalog ownership/count"
++        );
++        ensure!(
++            self.selected
++                .is_none_or(|index| usize::from(index) < self.definitions.len()),
++            "armor selection leaves catalog"
++        );
++        let mut definitions: Vec<&SourceObjectIdentity> = Vec::new();
++        let mut pieces: Vec<&SourceObjectIdentity> = Vec::new();
++        for definition in &self.definitions {
++            ensure!(
++                definition.source.role == SourceRole::Fix && definition.source.block == [5, 0],
++                "armor definition must belong to Fix block 5:0"
++            );
++            ensure!(
++                !definitions.contains(&&definition.source),
++                "duplicate armor definition identity"
++            );
++            definitions.push(&definition.source);
++            let count = definition.pieces.len();
++            ensure!(
++                count <= 255
++                    && definition.resistance_rank < 5
++                    && usize::from(definition.broken_count) <= count,
++                "invalid armor definition state"
++            );
++            ensure!(
++                usize::from(definition.broken_count)
++                    == definition
++                        .pieces
++                        .iter()
++                        .filter(|piece| piece.broken == 1)
++                        .count(),
++                "armor broken count differs from piece state"
++            );
++            ensure!(
++                definition
++                    .current_damage_piece
++                    .is_none_or(|index| usize::from(index) < count),
++                "armor damage selection leaves pieces"
++            );
++            ensure!(
++                definition.damage_factors.len() == 5
++                    && definition.damage_factors.iter().all(|row| {
++                        row.len() == count + 1 && row.iter().all(|value| value.is_finite())
++                    }),
++                "invalid armor damage factor matrix"
++            );
++            ensure!(
++                definition.artwork[0].is_some() && definition.artwork[1].is_some(),
++                "armor requires intact and broken artwork"
++            );
++            for artwork in definition.artwork.iter().flatten() {
++                ensure!(
++                    artwork.texture.path.role() == PackageRole::Texture
++                        && artwork.texture.path.member().is_none()
++                        && artwork.size.iter().all(|size| *size > 0),
++                    "invalid armor artwork"
++                );
++            }
++            for piece in &definition.pieces {
++                ensure!(
++                    piece.source.role == SourceRole::Fix
++                        && piece.source.block == [5, 0]
++                        && !pieces.contains(&&piece.source)
++                        && piece.rectangle.iter().all(|value| value.is_finite())
++                        && piece.broken <= 1,
++                    "invalid or multiply owned armor piece"
++                );
++                pieces.push(&piece.source);
++            }
++        }
++        Ok(())
++    }
++}
+diff --git a/src/model/content.rs b/src/model/content.rs
+index 65c0e58..0f7536b 100644
+--- a/src/model/content.rs
++++ b/src/model/content.rs
+@@ -1,5 +1,6 @@
+ //! Content kinds and in-memory session loading shared by all adapters.
+ use super::ai::AiModel;
++use super::armor::ArmorCatalog;
+ use super::dialogue::{Dialogue, DialoguePresentation};
+ use super::environment::{Environment, Fog, PhysicalEnvironment, VisualEnvironment};
+ use super::hud::HudPresentation;
+@@ -94,6 +95,7 @@ pub trait ContentSource:
+     + Load<Mechanics>
+     + Load<Sprite>
+     + Load<super::particle::ParticleGenerator>
++    + Load<ArmorCatalog>
+ {
+ }
+ impl<T> ContentSource for T where
+@@ -130,12 +132,14 @@ impl<T> ContentSource for T where
+         + Load<Mechanics>
+         + Load<Sprite>
+         + Load<super::particle::ParticleGenerator>
++        + Load<ArmorCatalog>
+ {
+ }
+ 
+ /// Loaded built-in content. Exhaustive adapter matches make new domains visible
+ /// at each target boundary. Custom Content types still use Load/Save directly.
+ pub enum Asset {
++    ArmorCatalog(Arc<ArmorCatalog>),
+     ParticleGenerator(Arc<super::particle::ParticleGenerator>),
+     Dialogue(Arc<Dialogue>),
+     DialoguePresentation(Arc<DialoguePresentation>),
+@@ -179,6 +183,7 @@ impl Asset {
+             Ok(value)
+         }
+         Ok(match root.kind.as_str() {
++            ArmorCatalog::KIND => Self::ArmorCatalog(load(source, &root.reference)?),
+             super::particle::ParticleGenerator::KIND => {
+                 Self::ParticleGenerator(load(source, &root.reference)?)
+             }
+diff --git a/src/model/mod.rs b/src/model/mod.rs
+index ae045b6..6a39f56 100644
+--- a/src/model/mod.rs
++++ b/src/model/mod.rs
+@@ -1,6 +1,7 @@
+ //! Useful content and package-scoped references; no target I/O or virtual addresses.
+ pub mod reference;
+ pub use reference::{AssetPath, AssetRef, PackageRole, Selection};
++pub mod armor;
+ pub mod audio;
+ pub mod collision;
+ pub mod content;
+diff --git a/src/model/scene.rs b/src/model/scene.rs
+index 211e64f..fd694e6 100644
+--- a/src/model/scene.rs
++++ b/src/model/scene.rs
+@@ -14,6 +14,9 @@ pub struct Scene {
+     pub name: String,
+     /// Explicit actor role, independent of a perso's display name or tree order.
+     pub main_actor: Option<AssetRef<super::character::Perso>>,
++    /// Shared Fix-owned armor definitions bound to this active level session.
++    #[serde(default)]
++    pub armor: Option<AssetRef<super::armor::ArmorCatalog>>,
+     /// Shared source actors referenced by AI but not rooted in this level's scene tree.
+     /// These are useful assets with source identity, not fabricated scene nodes.
+     #[serde(default)]
+@@ -131,6 +134,12 @@ impl Content for Scene {
+         Some(&self.path)
+     }
+     fn validate(&self) -> Result<()> {
++        if let Some(armor) = &self.armor {
++            ensure!(
++                armor.path.role() == super::PackageRole::Fix && armor.path.member().is_none(),
++                "scene armor reference must identify a whole Fix asset"
++            );
++        }
+         if let Some(actor) = &self.main_actor {
+             ensure!(
+                 self.nodes
+diff --git a/src/openspace/ai.rs b/src/openspace/ai.rs
+index 33847f5..373800d 100644
+--- a/src/openspace/ai.rs
++++ b/src/openspace/ai.rs
+@@ -46,7 +46,7 @@ impl FormatCodec for AiScriptCodec {
+             format: "Hype AI script",
+             reads: true,
+             writes: true,
+-            notes: "Typed scalar/Boolean trees, branches, assignment, wait, main-actor distance and sound requests; unsupported operations fail explicitly",
++            notes: "Typed scalar/Boolean trees, source actor/math calls, armor operations, branches, assignment, waits, and sound requests; unsupported operations fail explicitly",
+         }
+     }
+     fn read(&self, bytes: &[u8]) -> Result<Script> {
+@@ -561,6 +561,8 @@ impl Parser<'_> {
+                 // expression typed; the target component performs the source
+                 // byte conversion at the API boundary.
+                 (4, 429) => Statement::SelectArmor(self.expression(indent + 1)?),
++                (4, 430) => Statement::SetArmorResistance(self.expression(indent + 1)?),
++                (4, 431) => Statement::RepairArmor,
+                 (5, 68) => Statement::WaitFrames(self.expression(indent + 1)?),
+                 (4, 209 | 210) => self.change_behavior(id, indent, false, at)?,
+                 (4, 6) => {
+@@ -720,8 +722,16 @@ impl Parser<'_> {
+             ));
+         }
+         let value = match (kind, id) {
++            (0, 4) => Expression::Actor(ActorTarget::Keyword(ActorKeyword::SelfActor)),
++            (0, 5) => Expression::Actor(ActorTarget::Keyword(ActorKeyword::MainActor)),
+             (0, 7) => Expression::Nobody,
+             (0, 8) => Expression::Nowhere,
++            (24, _) => match self.codec.actors.get(&at) {
++                Some(actor) => Expression::Actor(ActorTarget::Reference(actor.clone())),
++                None => Expression::Unsupported(
++                    self.unsupported(at, format!("unbound actor at node {at}"))?,
++                ),
++            },
+             (12, n) => Expression::Integer(n as i32),
+             (13, n) => Expression::Real(f32::from_bits(n)),
+             (16, 0) => Expression::Vector(Box::new([
+@@ -973,6 +983,7 @@ impl Parser<'_> {
+                 }
+             }
+             (1, 2) => Expression::Not(Box::new(self.expression(indent + 1)?)),
++            (1, 64) => Expression::IsValidActor(Box::new(self.expression(indent + 1)?)),
+             (1, 3..=8) => Expression::Compare {
+                 operation: match id {
+                     3 => Comparison::Equal,
+@@ -986,16 +997,25 @@ impl Parser<'_> {
+                 right: Box::new(self.expression(indent + 1)?),
+             },
+             (3, 4) => {
+-                let (_, actor) = self.take(indent + 1)?;
+-                if actor.kind != 0 || actor.parameter != 5 {
++                let actor = self.expression(indent + 1)?;
++                let Expression::Actor(actor) = actor else {
+                     return Ok(Expression::Unsupported(self.unsupported(
+                         at,
+                         "distance requires an unsupported actor expression".into(),
+                     )?));
++                };
++                if actor == ActorTarget::Keyword(ActorKeyword::MainActor) {
++                    Expression::MainActorDistance
++                } else {
++                    Expression::ActorDistance(Box::new(Expression::Actor(actor)))
+                 }
+-                Expression::MainActorDistance
+             }
++            (3, 25) => Expression::Square(Box::new(self.expression(indent + 1)?)),
+             (3, 22) => Expression::IntegerCast(Box::new(self.expression(indent + 1)?)),
++            (3, 33) => Expression::AbsoluteValue(Box::new(self.expression(indent + 1)?)),
++            (3, 224) => Expression::ApplyArmoredDamage(Box::new(self.expression(indent + 1)?)),
++            (3, 226) => Expression::ArmorResistance,
++            (3, 227) => Expression::ArmorCount,
+             (3, 35) => {
+                 let (_, actor) = self.take(indent + 1)?;
+                 if actor.kind == 0 && actor.parameter == 4 {
+@@ -1358,6 +1378,11 @@ impl Writer<'_> {
+                     self.node(4, 429, indent);
+                     self.expression(index, indent + 1)?;
+                 }
++                Statement::SetArmorResistance(rank) => {
++                    self.node(4, 430, indent);
++                    self.expression(rank, indent + 1)?;
++                }
++                Statement::RepairArmor => self.node(4, 431, indent),
+                 Statement::ArrayAssign {
+                     array,
+                     index,
+@@ -1477,6 +1502,16 @@ impl Writer<'_> {
+         ensure!(indent <= 64, "AI expression too deep to encode");
+         match e {
+             Expression::Unsupported(_) => bail!("unsupported AI fragment cannot be reconstructed"),
++            Expression::Actor(ActorTarget::Keyword(actor)) => self.node(
++                0,
++                if *actor == ActorKeyword::SelfActor {
++                    4
++                } else {
++                    5
++                },
++                indent,
++            ),
++            Expression::Actor(ActorTarget::Reference(actor)) => self.actor_node(actor, indent)?,
+             Expression::Nobody => self.node(0, 7, indent),
+             Expression::Nowhere => self.node(0, 8, indent),
+             Expression::Integer(v) => self.node(12, *v as u32, indent),
+@@ -1485,6 +1520,28 @@ impl Writer<'_> {
+                 self.node(3, 22, indent);
+                 self.expression(value, indent + 1)?;
+             }
++            Expression::Square(value) => {
++                self.node(3, 25, indent);
++                self.expression(value, indent + 1)?;
++            }
++            Expression::AbsoluteValue(value) => {
++                self.node(3, 33, indent);
++                self.expression(value, indent + 1)?;
++            }
++            Expression::IsValidActor(value) => {
++                self.node(1, 64, indent);
++                self.expression(value, indent + 1)?;
++            }
++            Expression::ActorDistance(value) => {
++                self.node(3, 4, indent);
++                self.expression(value, indent + 1)?;
++            }
++            Expression::ApplyArmoredDamage(value) => {
++                self.node(3, 224, indent);
++                self.expression(value, indent + 1)?;
++            }
++            Expression::ArmorResistance => self.node(3, 226, indent),
++            Expression::ArmorCount => self.node(3, 227, indent),
+             Expression::SelfHitPoints => {
+                 self.node(3, 35, indent);
+                 self.node(0, 4, indent + 1);
+diff --git a/src/openspace/content.rs b/src/openspace/content.rs
+index f531201..a92d211 100644
+--- a/src/openspace/content.rs
++++ b/src/openspace/content.rs
+@@ -141,6 +141,31 @@ pub fn import_scene(game: &Path, selection: Selection) -> Result<Imported> {
+         usage: TextureUsage::Material,
+     }
+     .read(&read(&game.join("Gamedata/Textures.cnt"))?)?;
++    if let Some(mut armor) = scene.armor.take() {
++        for artwork in armor
++            .definitions
++            .iter_mut()
++            .flat_map(|definition| definition.artwork.iter_mut().flatten())
++        {
++            let found = archive
++                .find_entry(artwork.texture.path.file())
++                .with_context(|| {
++                    format!("armor texture {} absent from CNT", artwork.texture.path)
++                })?;
++            ensure!(
++                (
++                    archive.image(found)?.width(),
++                    archive.image(found)?.height()
++                ) == (artwork.size[0], artwork.size[1]),
++                "armor TextureInfo/CNT dimensions differ"
++            );
++            artwork.texture = found.texture.clone();
++            if !imported.assets.contains(&found.texture.path) {
++                imported.put(&found.texture, archive.image(found)?.clone(), false)?;
++            }
++        }
++        imported.put(&AssetRef::from_path(armor.path.clone()), armor, false)?;
++    }
+     if let Some(mut presentation) = scene.dialogue_presentation.take() {
+         for texture in std::iter::once(&mut presentation.atlas).chain(&mut presentation.frame) {
+             let found = archive
+diff --git a/src/openspace/export.rs b/src/openspace/export.rs
+index e04c435..05e79d9 100644
+--- a/src/openspace/export.rs
++++ b/src/openspace/export.rs
+@@ -82,6 +82,9 @@ pub fn export<R: ContentSource>(
+     let mut gaps = Vec::new();
+     for root in roots {
+         match Asset::load(source, root)? {
++            Asset::ArmorCatalog(_) => anyhow::bail!(
++                "Fix armor source reconstruction requires coordinated catalog and shared-gameplay state export"
++            ),
+             Asset::ParticleGenerator(_) => anyhow::bail!(
+                 "particle package reconstruction remains unsupported; source/environment record reconstruction is available separately"
+             ),
+diff --git a/src/openspace/level/armor.rs b/src/openspace/level/armor.rs
+new file mode 100644
+index 0000000..56adfcb
+--- /dev/null
++++ b/src/openspace/level/armor.rs
+@@ -0,0 +1,187 @@
++//! Armor roots and declarative records corroborated by the pinned Hype engine.
++use super::{
++    container::{file, pointer_file, u32_at, wire},
++    records::*,
++    session::SourceSession,
++};
++use crate::model::{AssetPath, AssetRef, Selection, armor::*, io::Content};
++use anyhow::{Context, Result, ensure};
++use binrw::BinRead;
++use std::{collections::BTreeSet, path::Path};
++
++/// 0043ad40 creates 40-byte definitions; 0043aa70 consumes their fields.
++#[derive(BinRead)]
++#[br(little)]
++struct DefinitionWire {
++    _next: u32,
++    _artwork: [u32; 3],
++    _pieces: u32,
++    _factors: u32,
++    thresholds: [u8; 5],
++    piece_count: u8,
++    broken_count: u8,
++    rank: u8,
++    minimum_damage: u8,
++    unknown: [u8; 3],
++    _current_piece: u32,
++}
++/// 0043adff allocates 24 bytes; 0043ab40 reads rectangle/artwork selection.
++#[derive(BinRead)]
++#[br(little)]
++struct PieceWire {
++    _next: u32,
++    rectangle: [f32; 4],
++    broken: u8,
++    strikes: u8,
++    unknown: [u8; 2],
++}
++fn record_bytes<'a>(
++    s: &'a SourceSession,
++    address: Address,
++    size: usize,
++    kind: &str,
++) -> Result<&'a [u8]> {
++    let bytes = s
++        .allocation_bytes(address)
++        .with_context(|| format!("armor {kind} at {address:?}"))?;
++    ensure!(
++        bytes.len() == size,
++        "armor {kind} at {address:?} has {} bytes; expected {size}",
++        bytes.len()
++    );
++    Ok(bytes)
++}
++fn artwork(s: &SourceSession, address: Address) -> Result<ArmorArtwork> {
++    // 00486400 returns TextureInfo; 00482e60 reads its logical width/height.
++    let value: TextureInfoWire = wire(record_bytes(s, address, 188, "artwork")?)?;
++    let name = std::str::from_utf8(value.name.split(|b| *b == 0).next().unwrap())?
++        .replace('\\', "/")
++        .to_ascii_lowercase();
++    Ok(ArmorArtwork {
++        texture: AssetRef::new(format!("texture:/{name}"))?,
++        size: [value.logical_width, value.logical_height],
++        color_key: value.flags & 2 != 0,
++    })
++}
++pub fn import(game: &Path, selection: &Selection) -> Result<ArmorCatalog> {
++    let s = SourceSession::open(game, selection)?;
++    let folder = game.join("Gamedata/World/Levels");
++    let gpt = file(&folder.join("Fix.gpt"))?;
++    let scalar = file(&folder.join("Fix.sda"))?;
++    let refs = pointer_file(&file(&folder.join("Fix.rtp"))?)?;
++    // Inventory's catalogue at GPT18152 is the SEVENTH pointer read in
++    // 0041c290 (0041c2f9), so that reader starts at GPT18128. Its whole
++    // declaration is 72 bytes; counting those from the catalogue is 24 late.
++    // 004e5150 consumes 24+6*n pointer words; its count follows inventory's
++    // 384 scalar bytes and 00416420's four scalar bytes, starting at SDA20.
++    let count_bytes: [u8; 2] = scalar
++        .get(408..410)
++        .context("armor prerequisite count missing")?
++        .try_into()?;
++    let preceding_count = i16::from_le_bytes(count_bytes);
++    ensure!(
++        (0..=1024).contains(&preceding_count),
++        "armor prerequisite count bound"
++    );
++    let root_slot = 18128 + 72 + 448 + (96 + preceding_count as usize * 24) + 8 + 16 + 136 + 140;
++    let count = *scalar.get(3660).context("armor catalog count missing")? as usize;
++    let value = u32_at(&gpt, root_slot)?;
++    let mut next = if value == 0 {
++        None
++    } else {
++        Some(
++            s.resolve(
++                Owner::Fix,
++                *refs
++                    .get(&value)
++                    .context("armor root lacks Fix RTP binding")?,
++                value,
++            )?,
++        )
++    };
++    let mut definitions = Vec::new();
++    let mut seen = BTreeSet::new();
++    while let Some(address) = next {
++        ensure!(
++            seen.insert(address) && definitions.len() < count,
++            "armor list cycle/count"
++        );
++        let value: DefinitionWire = record_bytes(&s, address, 40, "definition")
++            .and_then(wire)
++            .with_context(|| format!("armor definition from Fix.gpt slot {root_slot}"))?;
++        let artwork = [4, 8, 12].map(|offset| {
++            s.pointer(address, offset)
++                .and_then(|p| p.map(|a| self::artwork(&s, a)).transpose())
++        });
++        let [a, b, c] = artwork;
++        let artwork = [a?, b?, c?];
++        let mut pieces = Vec::new();
++        let mut addresses = Vec::new();
++        let mut part = s.pointer(address, 16)?;
++        let mut seen_parts = BTreeSet::new();
++        while let Some(a) = part {
++            ensure!(
++                seen_parts.insert(a) && pieces.len() < value.piece_count as usize,
++                "armor piece list cycle/count"
++            );
++            let p: PieceWire = wire(record_bytes(&s, a, 24, "piece")?)?;
++            addresses.push(a);
++            pieces.push(ArmorPiece {
++                source: s.source_identity(a)?,
++                rectangle: p.rectangle,
++                broken: p.broken,
++                strikes: p.strikes,
++                unknown: p.unknown,
++            });
++            part = s.pointer(a, 0)?;
++        }
++        ensure!(
++            pieces.len() == value.piece_count as usize,
++            "armor piece count differs"
++        );
++        let selected = s.pointer(address, 36)?;
++        let current_damage_piece = selected
++            .map(|a| {
++                addresses
++                    .iter()
++                    .position(|p| *p == a)
++                    .context("armor selected damage piece leaves definition")
++                    .map(|n| n as u8)
++            })
++            .transpose()?;
++        let factors = s.required(address, 20)?;
++        let columns = pieces.len() + 1;
++        let bytes = record_bytes(&s, factors, 5 * columns * 4, "damage factors")?;
++        let damage_factors = bytes
++            .chunks_exact(columns * 4)
++            .map(|row| {
++                row.as_chunks::<4>()
++                    .0
++                    .iter()
++                    .map(|word| f32::from_le_bytes(*word))
++                    .collect()
++            })
++            .collect();
++        definitions.push(ArmorDefinition {
++            source: s.source_identity(address)?,
++            artwork,
++            pieces,
++            damage_factors,
++            break_thresholds: value.thresholds,
++            minimum_damage: value.minimum_damage,
++            broken_count: value.broken_count,
++            resistance_rank: value.rank,
++            current_damage_piece,
++            unknown: value.unknown,
++        });
++        next = s.pointer(address, 0)?;
++    }
++    ensure!(definitions.len() == count, "armor catalog count differs");
++    let catalog = ArmorCatalog {
++        path: AssetPath::new("fix:/gameplay/armor")?,
++        selected: (!definitions.is_empty()).then_some(0),
++        definitions,
++    };
++    catalog.validate()?;
++    Ok(catalog)
++}
+diff --git a/src/openspace/level/mod.rs b/src/openspace/level/mod.rs
+index ca8c6ab..6b215ee 100644
+--- a/src/openspace/level/mod.rs
++++ b/src/openspace/level/mod.rs
+@@ -55,6 +55,7 @@ mod transform;
+ pub use transform::{read_transform, write_transform};
+ 
+ mod animation_export;
++mod armor;
+ mod camera;
+ mod character;
+ pub use camera::{read_camera_parameters, write_camera_parameters};
+@@ -73,6 +74,7 @@ pub use animation_export::{
+     AnimationActionsExport, TransformPoolExport, write_animation, write_animation_actions,
+     write_transform_pool,
+ };
++pub use armor::import as import_armor;
+ pub use configuration_export::write_configuration;
+ mod family_export;
+ #[cfg(test)]
+diff --git a/src/openspace/level/scene.rs b/src/openspace/level/scene.rs
+index cbaaf9b..aa542a8 100644
+--- a/src/openspace/level/scene.rs
++++ b/src/openspace/level/scene.rs
+@@ -63,6 +63,7 @@ pub(super) fn global_perso_source(
+ }
+ 
+ pub struct SceneImport {
++    pub armor: Option<crate::model::armor::ArmorCatalog>,
+     pub dialogue_presentation: Option<crate::model::dialogue::DialoguePresentation>,
+     pub dialogues: Vec<crate::model::dialogue::Dialogue>,
+     pub ai_models: Vec<crate::model::ai::AiModel>,
+@@ -101,6 +102,7 @@ pub fn import_scene(game: &Path, selection: &Selection) -> Result<SceneImport> {
+     let tree = session.tree()?;
+     let source = summary(&session, selection, &tree)?;
+     let mut result = SceneImport {
++        armor: None,
+         dialogue_presentation: None,
+         dialogues: Vec::new(),
+         ai_models: Vec::new(),
+@@ -126,6 +128,7 @@ pub fn import_scene(game: &Path, selection: &Selection) -> Result<SceneImport> {
+             path: AssetPath::new("level:/scene")?,
+             name: selection.level.clone(),
+             main_actor: None,
++            armor: None,
+             global_actors: Vec::new(),
+             nodes: Vec::new(),
+         },
+@@ -354,6 +357,9 @@ pub fn import_scene(game: &Path, selection: &Selection) -> Result<SceneImport> {
+     if selection.level == "manoir" {
+         super::dialogue::import(&session, game, selection, &actor_refs, &mut result)?;
+     }
++    let armor = super::armor::import(game, selection).context("import shared Fix armor catalog")?;
++    result.scene.armor = Some(AssetRef::from_path(armor.path.clone()));
++    result.armor = Some(armor);
+     result.scene.validate()?;
+     Ok(result)
+ }
+diff --git a/src/openspace/level/session.rs b/src/openspace/level/session.rs
+index 25c594a..5d03137 100644
+--- a/src/openspace/level/session.rs
++++ b/src/openspace/level/session.rs
+@@ -175,6 +175,23 @@ impl SourceSession {
+             )
+             .ok_or_else(|| anyhow!("read beyond block {a:?} length {n}"))
+     }
++    /// Read one whole MMG allocation, excluding its source-only size header.
++    /// Typed consumers use this to validate record boundaries before traversal.
++    pub(super) fn allocation_bytes(&self, a: Address) -> Result<&[u8]> {
++        self.allocation_index(a)?;
++        let header = Address {
++            offset: a
++                .offset
++                .checked_sub(4)
++                .ok_or_else(|| anyhow!("allocation has no size header at {a:?}"))?,
++            ..a
++        };
++        let size = (u32_at(self.bytes(header, 4)?, 0)? as usize)
++            .checked_mul(4)
++            .and_then(|size| size.checked_sub(4))
++            .ok_or_else(|| anyhow!("invalid allocation size at {a:?}"))?;
++        self.bytes(a, size)
++    }
+     pub(super) fn resolve(&self, owner: Owner, key: BlockKey, value: u32) -> Result<Address> {
+         let local = self.blocks[&owner]
+             .get(&key)
+diff --git a/src/rete/mod.rs b/src/rete/mod.rs
+index 66c3942..76066a2 100644
+--- a/src/rete/mod.rs
++++ b/src/rete/mod.rs
+@@ -13,7 +13,7 @@ use std::{
+     sync::Arc,
+ };
+ 
+-pub const SCHEMA: u32 = 42;
++pub const SCHEMA: u32 = 43;
+ const MAGIC: &str = "astrolabe-rete";
+ const MAX_ASSET_BYTES: u64 = 256 * 1024 * 1024;
+ 
+@@ -236,6 +236,9 @@ impl Store {
+     ) -> Result<()> {
+         use crate::model::content::Asset;
+         match asset {
++            Asset::ArmorCatalog(value) => {
++                self.save(&AssetRef::from_path(path.clone()), value.as_ref())
++            }
+             Asset::InventoryPresentation(value) => {
+                 self.save(&AssetRef::from_path(path.clone()), value.as_ref())
+             }
+@@ -313,6 +316,7 @@ impl Store {
+         use crate::model::content::Asset;
+         let asset = Asset::load(self, entry)?;
+         Ok(match asset {
++            Asset::ArmorCatalog(value) => serde_json::to_string_pretty(value.as_ref())?,
+             Asset::InventoryPresentation(value) => serde_json::to_string_pretty(value.as_ref())?,
+             Asset::ParticleGenerator(value) => serde_json::to_string_pretty(value.as_ref())?,
+             Asset::MenuPresentation(value) => serde_json::to_string_pretty(value.as_ref())?,
+diff --git a/tests/ai.rs b/tests/ai.rs
+index 2ac4755..afa4a79 100644
+--- a/tests/ai.rs
++++ b/tests/ai.rs
+@@ -92,6 +92,154 @@ fn fight_change_armor_round_trips_and_updates_level_shared_selection_state() ->
+     Ok(())
+ }
+ 
++#[test]
++fn source_ai_math_actor_and_armor_operations_round_trip_and_compile() -> Result<()> {
++    let script = Script {
++        statements: vec![
++            Statement::If {
++                condition: Expression::IsValidActor(Box::new(Expression::Actor(
++                    ActorTarget::Keyword(ActorKeyword::MainActor),
++                ))),
++                then: vec![
++                    Statement::SetArmorResistance(Expression::AbsoluteValue(Box::new(
++                        Expression::Real(-2.5),
++                    ))),
++                    Statement::RepairArmor,
++                    Statement::Assign {
++                        variable: 1,
++                        value: Expression::ApplyArmoredDamage(Box::new(Expression::Integer(5))),
++                    },
++                ],
++                otherwise: None,
++            },
++            Statement::If {
++                condition: Expression::Compare {
++                    operation: Comparison::Less,
++                    left: Box::new(Expression::ActorDistance(Box::new(Expression::Actor(
++                        ActorTarget::Keyword(ActorKeyword::SelfActor),
++                    )))),
++                    right: Box::new(Expression::Real(10.0)),
++                },
++                then: vec![Statement::Assign {
++                    variable: 0,
++                    value: Expression::Square(Box::new(Expression::Real(3.0))),
++                }],
++                otherwise: None,
++            },
++        ],
++    };
++    let bytes = AiScriptCodec::default().write(&script)?;
++    let decoded = AiScriptCodec::default().read(&bytes)?;
++    assert_eq!(decoded, script);
++
++    // Check independently against Hype's eight-byte node encoding and the
++    // operation IDs corroborated by the pinned executable disassembly.
++    fn append_node(nodes: &mut Vec<u8>, kind: u8, parameter: u32, indent: u8) {
++        nodes.extend(parameter.to_le_bytes());
++        nodes.extend([0, 0, indent, kind]);
++    }
++    let mut source_nodes = Vec::new();
++    append_node(&mut source_nodes, 4, 430, 1);
++    append_node(&mut source_nodes, 12, 5, 2);
++    append_node(&mut source_nodes, 4, 431, 1);
++    for function in [224, 226, 227] {
++        append_node(&mut source_nodes, 5, 37, 1);
++        append_node(&mut source_nodes, 3, function, 2);
++        if function == 224 {
++            append_node(&mut source_nodes, 12, 5, 3);
++        }
++    }
++    append_node(&mut source_nodes, 5, 37, 1);
++    append_node(&mut source_nodes, 3, 25, 2);
++    append_node(&mut source_nodes, 13, 3.0f32.to_bits(), 3);
++    append_node(&mut source_nodes, 5, 37, 1);
++    append_node(&mut source_nodes, 3, 33, 2);
++    append_node(&mut source_nodes, 13, (-2.5f32).to_bits(), 3);
++    append_node(&mut source_nodes, 5, 37, 1);
++    append_node(&mut source_nodes, 1, 64, 2);
++    append_node(&mut source_nodes, 0, 5, 3);
++    append_node(&mut source_nodes, 5, 37, 1);
++    append_node(&mut source_nodes, 3, 4, 2);
++    append_node(&mut source_nodes, 0, 4, 3);
++    append_node(&mut source_nodes, 8, 0, 0);
++    assert_eq!(
++        AiScriptCodec::default().read(&source_nodes)?,
++        Script {
++            statements: vec![
++                Statement::SetArmorResistance(Expression::Integer(5)),
++                Statement::RepairArmor,
++                Statement::Wait {
++                    milliseconds: Expression::ApplyArmoredDamage(Box::new(Expression::Integer(5))),
++                },
++                Statement::Wait {
++                    milliseconds: Expression::ArmorResistance,
++                },
++                Statement::Wait {
++                    milliseconds: Expression::ArmorCount,
++                },
++                Statement::Wait {
++                    milliseconds: Expression::Square(Box::new(Expression::Real(3.0))),
++                },
++                Statement::Wait {
++                    milliseconds: Expression::AbsoluteValue(Box::new(Expression::Real(-2.5))),
++                },
++                Statement::Wait {
++                    milliseconds: Expression::IsValidActor(Box::new(Expression::Actor(
++                        ActorTarget::Keyword(ActorKeyword::MainActor),
++                    ))),
++                },
++                Statement::Wait {
++                    milliseconds: Expression::ActorDistance(Box::new(Expression::Actor(
++                        ActorTarget::Keyword(ActorKeyword::SelfActor),
++                    ))),
++                },
++            ],
++        }
++    );
++
++    let mut model = model()?;
++    model.normal.as_mut().unwrap().behaviors[0].schedule = Some(decoded.clone());
++    let model = rete::decode::<AiModel>(&rete::encode(&model)?)?;
++    let expressions = model.expressions();
++    assert!(
++        expressions
++            .iter()
++            .any(|e| matches!(e, Expression::ActorDistance(_)))
++    );
++    assert!(
++        expressions
++            .iter()
++            .any(|e| matches!(e, Expression::Square(_)))
++    );
++    let code = godot::ai::compile(&model, &[])?;
++    assert!(code.contains("source_armor_state()"), "{code}");
++    assert!(code.contains("set_resistance"), "{code}");
++    assert!(code.contains(".call(\"repair\")"), "{code}");
++    assert!(code.contains(".call(\"damage\""), "{code}");
++    assert!(code.contains("distance_actor_"), "{code}");
++    assert!(code.contains("PackedFloat32Array"), "{code}");
++
++    let temp = tempfile::tempdir()?;
++    let project = temp.path().join("godot");
++    godot::support::initialize(&project)?;
++    fs::write(project.join("compiled_source_ai.gd"), code)?;
++    let engine = std::env::var("ASTROLABE_GODOT").unwrap_or_else(|_| "godot".into());
++    godot::run_godot(
++        &engine,
++        &project,
++        &[
++            "--headless",
++            "--check-only",
++            "--script",
++            "res://compiled_source_ai.gd",
++            "--log-file",
++            "compiled-source-ai.log",
++        ],
++        Duration::from_secs(10),
++    )?;
++    Ok(())
++}
++
+ #[test]
+ fn source_position_field_round_trips_and_compiles_to_the_current_actor_world_position() -> Result<()>
+ {
+diff --git a/tests/animation.rs b/tests/animation.rs
+index 6db25c6..3a9727a 100644
+--- a/tests/animation.rs
++++ b/tests/animation.rs
+@@ -479,6 +479,7 @@ fn godot_sampled_animation_reparents_switches_hides_and_uses_state_timing() -> R
+     };
+     let scene = Scene {
+         main_actor: None,
++        armor: None,
+         global_actors: vec![],
+         path: AssetPath::new("level:/scene")?,
+         name: "AnimationTest".into(),
+diff --git a/tests/armor.rs b/tests/armor.rs
+new file mode 100644
+index 0000000..d02095c
+--- /dev/null
++++ b/tests/armor.rs
+@@ -0,0 +1,134 @@
++//! Fix-owned armor catalog import, Rete persistence, and native export.
++use anyhow::Result;
++use astrolabe::{
++    model::{
++        AssetPath, AssetRef, Selection,
++        ai::{SourceObjectIdentity, SourceRole},
++        armor::{ArmorArtwork, ArmorCatalog, ArmorDefinition, ArmorPiece},
++        io::{Load, Save},
++        texture::{
++            OpenSpaceColorKey, Texture, TextureColors, TextureLevel, TexturePixels, TextureUsage,
++        },
++    },
++    openspace, rete,
++};
++
++fn texture() -> Result<Texture> {
++    Ok(Texture {
++        usage: TextureUsage::Material,
++        colors: TextureColors::Components { bits: [8, 8, 8, 8] },
++        levels: vec![TextureLevel {
++            width: 2,
++            height: 2,
++            pixels: TexturePixels::Components(vec![
++                [240, 220, 160, 255],
++                [180, 130, 80, 255],
++                [90, 60, 40, 255],
++                [30, 20, 10, 255],
++            ]),
++        }],
++        openspace_color_key: OpenSpaceColorKey {
++            rgb: [0, 0, 0],
++            palette_index: -1,
++        },
++    })
++}
++
++fn catalog() -> Result<ArmorCatalog> {
++    let texture = AssetRef::new("texture:/armor/catalog-test")?;
++    let source = |allocation| SourceObjectIdentity {
++        role: SourceRole::Fix,
++        block: [5, 0],
++        allocation,
++    };
++    Ok(ArmorCatalog {
++        path: AssetPath::new("fix:/gameplay/armor")?,
++        selected: Some(0),
++        definitions: vec![ArmorDefinition {
++            source: source(0),
++            artwork: [
++                Some(ArmorArtwork {
++                    texture: texture.clone(),
++                    size: [2, 2],
++                    color_key: false,
++                }),
++                Some(ArmorArtwork {
++                    texture,
++                    size: [2, 2],
++                    color_key: false,
++                }),
++                None,
++            ],
++            pieces: vec![ArmorPiece {
++                source: source(1),
++                rectangle: [0.0, 0.0, 1.0, 1.0],
++                broken: 0,
++                strikes: 0,
++                unknown: [0; 2],
++            }],
++            damage_factors: vec![vec![1.0, 0.5]; 5],
++            break_thresholds: [1; 5],
++            minimum_damage: 1,
++            broken_count: 0,
++            resistance_rank: 0,
++            current_damage_piece: None,
++            unknown: [0; 3],
++        }],
++    })
++}
++
++#[test]
++#[ignore = "requires local English Hype Fix data; run the bounded armor corpus check"]
++fn fix_armor_catalog_import_uses_fix_relocations_and_source_allocations() -> Result<()> {
++    let game = std::env::var_os("ASTROLABE_GAME_DIR")
++        .map(std::path::PathBuf::from)
++        .unwrap_or_else(|| std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("disc"));
++    let selection = Selection::hype("manoir", "en")?;
++    let catalog = openspace::level::import_armor(&game, &selection)?;
++
++    assert_eq!(catalog.path, AssetPath::new("fix:/gameplay/armor")?);
++    assert_eq!(catalog.selected, Some(0));
++    assert_eq!(
++        catalog
++            .definitions
++            .iter()
++            .map(|definition| definition.pieces.len())
++            .collect::<Vec<_>>(),
++        [7, 5, 5]
++    );
++    for definition in &catalog.definitions {
++        assert_eq!(definition.source.role, SourceRole::Fix);
++        assert_eq!(definition.source.block, [5, 0]);
++        assert_eq!(definition.damage_factors.len(), 5);
++        assert!(definition.artwork[0].is_some() && definition.artwork[1].is_some());
++        assert!(definition.artwork.iter().flatten().all(|item| {
++            item.texture.path.role() == astrolabe::model::PackageRole::Texture
++                && item.size.iter().all(|dimension| *dimension > 0)
++        }));
++        assert!(
++            definition.pieces.iter().all(|piece| {
++                piece.source.role == SourceRole::Fix && piece.source.block == [5, 0]
++            })
++        );
++    }
++    Ok(())
++}
++
++#[test]
++fn armor_catalog_survives_rete_storage_reload() -> Result<()> {
++    let temp = tempfile::tempdir()?;
++    let selection = Selection::hype("armor-test", "en")?;
++    let catalog = catalog()?;
++    let catalog_ref = AssetRef::from_path(catalog.path.clone());
++    let texture_ref = AssetRef::new("texture:/armor/catalog-test")?;
++    let rete_dir = temp.path().join("rete");
++    let mut store = rete::Store::new(&rete_dir, selection.clone())?;
++    store.save(&texture_ref, &texture()?)?;
++    store.save(&catalog_ref, &catalog)?;
++    drop(store);
++
++    let mut store = rete::Store::new(&rete_dir, selection.clone())?;
++    let loaded = store.load(&catalog_ref)?;
++    assert_eq!(*loaded, catalog);
++    Ok(())
++}
+diff --git a/tests/cameras.rs b/tests/cameras.rs
+index 0c3b7eb..1c16ef6 100644
+--- a/tests/cameras.rs
++++ b/tests/cameras.rs
+@@ -112,6 +112,7 @@ fn exported_camera_uses_edited_horizontal_fov_and_source_view_axis() -> Result<(
+         path: AssetPath::new("level:/scene")?,
+         name: "CameraCheck".into(),
+         main_actor: None,
++        armor: None,
+         global_actors: vec![],
+         nodes: vec![
+             SceneNode {
+diff --git a/tests/environments.rs b/tests/environments.rs
+index 8025ff8..2dd38af 100644
+--- a/tests/environments.rs
++++ b/tests/environments.rs
+@@ -37,6 +37,7 @@ fn fixture() -> Result<(Environment, VisualEnvironment, Fog, Scene)> {
+     };
+     let mut scene = Scene {
+         main_actor: None,
++        armor: None,
+         global_actors: vec![],
+         path: AssetPath::new("level:/scene")?,
+         name: "Fog".into(),
+diff --git a/tests/lights.rs b/tests/lights.rs
+index 1c6972f..056b5c6 100644
+--- a/tests/lights.rs
++++ b/tests/lights.rs
+@@ -86,6 +86,7 @@ fn godot_signed_lights_and_sector_sharing() -> Result<()> {
+     source.insert(&reference, light)?;
+     let scene = Scene {
+         main_actor: None,
++        armor: None,
+         global_actors: vec![],
+         path: AssetPath::new("level:/scene")?,
+         name: "Lights".into(),
+diff --git a/tests/locomotion.rs b/tests/locomotion.rs
+index d0b4ce7..bf8df37 100644
+--- a/tests/locomotion.rs
++++ b/tests/locomotion.rs
+@@ -256,6 +256,7 @@ fn native_motion_survives_rete_and_drives_character_contact() -> Result<()> {
+         path: AssetPath::new("level:/scene")?,
+         name: "Motion".into(),
+         main_actor: Some(AssetRef::from_path(perso.path.clone())),
++        armor: None,
+         global_actors: vec![],
+         nodes: vec![SceneNode {
+             properties: Default::default(),
+diff --git a/tests/routes.rs b/tests/routes.rs
+index 77ea308..da92531 100644
+--- a/tests/routes.rs
++++ b/tests/routes.rs
+@@ -262,6 +262,7 @@ fn compiled_routes_use_native_contact_and_actor_local_progress() -> Result<()> {
+         path: AssetPath::new("level:/scene")?,
+         name: "Routes".into(),
+         main_actor: Some(AssetRef::from_path(perso.path.clone())),
++        armor: None,
+         nodes: vec![SceneNode {
+             id: "walker".into(),
+             name: "Walker".into(),
+diff --git a/tests/scene.rs b/tests/scene.rs
+index 0c5cbff..165ede8 100644
+--- a/tests/scene.rs
++++ b/tests/scene.rs
+@@ -42,6 +42,7 @@ fn fixture() -> Result<(Scene, Collision, Material)> {
+     };
+     let mut scene = Scene {
+         main_actor: None,
++        armor: None,
+         global_actors: vec![],
+         path: AssetPath::new("level:/scene")?,
+         name: "SyntheticScene".into(),
+diff --git a/tests/scene_graph.rs b/tests/scene_graph.rs
+index 50be0e1..d191dc1 100644
+--- a/tests/scene_graph.rs
++++ b/tests/scene_graph.rs
+@@ -54,6 +54,7 @@ fn fixture() -> Result<Scene> {
+     .collect();
+     Ok(Scene {
+         main_actor: None,
++        armor: None,
+         global_actors: vec![],
+         path: AssetPath::new("level:/scene")?,
+         name: "Graph".into(),
+diff --git a/tests/sectors.rs b/tests/sectors.rs
+index e000a84..e5d4c79 100644
+--- a/tests/sectors.rs
++++ b/tests/sectors.rs
+@@ -16,6 +16,7 @@ use std::{collections::BTreeMap, fs, time::Duration};
+ fn fixture() -> Result<Scene> {
+     let mut scene = Scene {
+         main_actor: None,
++        armor: None,
+         global_actors: vec![],
+         path: AssetPath::new("level:/scene")?,
+         name: "Sectors".into(),
+diff --git a/tools/test-manifest.json b/tools/test-manifest.json
+index 3257179..915302c 100644
+--- a/tools/test-manifest.json
++++ b/tools/test-manifest.json
+@@ -8,6 +8,7 @@
+     "scene",
+     "animation",
+     "ai",
++    "armor",
+     "movement",
+     "jump",
+     "combat",
+@@ -33,6 +34,11 @@
+       "ai",
+       "animation"
+     ],
++    "armor": [
++      "ai",
++      "rete",
++      "media"
++    ],
+     "save": [],
+     "comparison": [
+       "runtime"
+@@ -3933,6 +3939,50 @@
+       "timeout_seconds": 30,
+       "ignored": true,
+       "release": true
++    },
++    {
++      "binary": "astrolabe::ai",
++      "test": "source_ai_math_actor_and_armor_operations_round_trip_and_compile",
++      "areas": ["ai", "armor"],
++      "kind": "engine",
++      "prerequisites": ["godot"],
++      "fixture": "synthetic source math, actor operations and Fix-owned armor operations through Rete and native GDScript parsing",
++      "timeout_seconds": 30,
++      "ignored": false,
++      "release": true
++    },
++    {
++      "binary": "astrolabe::armor",
++      "test": "armor_catalog_survives_rete_storage_reload",
++      "areas": ["armor", "rete", "media"],
++      "kind": "unit",
++      "prerequisites": [],
++      "fixture": "synthetic Fix catalog and RGBA artwork through MessagePack save and reload",
++      "timeout_seconds": 10,
++      "ignored": false,
++      "release": true
++    },
++    {
++      "binary": "astrolabe",
++      "test": "godot::armor::tests::armor_catalog_writes_native_resource_graph_and_png_artwork",
++      "areas": ["armor", "media"],
++      "kind": "unit",
++      "prerequisites": [],
++      "fixture": "synthetic armor definitions and pieces exported as a native resource graph and PNG artwork",
++      "timeout_seconds": 10,
++      "ignored": false,
++      "release": true
++    },
++    {
++      "binary": "astrolabe::armor",
++      "test": "fix_armor_catalog_import_uses_fix_relocations_and_source_allocations",
++      "areas": ["armor", "source"],
++      "kind": "corpus",
++      "prerequisites": ["disc"],
++      "fixture": "read-only English Hype Fix catalog root, relocation ownership, definition/piece allocations, texture links and factor matrices",
++      "timeout_seconds": 30,
++      "ignored": true,
++      "release": true
+     }
+   ]
+ }
+-- 
+2.56.0
+
