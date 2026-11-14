@@ -8,15 +8,11 @@ patches, recovery refs, branch list and broken-ref diagnostic are in
 
 ## Git state
 
-- Branch `main`. Origin `main` is `2c61d85`, read with `git ls-remote origin`
-  (and unchanged across the correction pass). Local `main` is ahead by the
-  receipt commits only and behind by 0.
-- **`git fetch origin` still fails** with
-  `fatal: bad object refs/codex/turn-diffs/checkpoints/0b6da14c.../223493b6-...`.
-  The ref is an empty loose file left by the Codex turn-diff tool and is the
-  only broken ref. Native `git update-ref -d` refuses it
-  (`reference broken`), and this pass did not delete raw `.git` files, so it
-  is still present. The remedy (Stephen to run) is in the archive README.
+- Branch `main`. After the fetch repair, `git fetch origin` succeeds and
+  `origin/main` is still `2c61d85`. Local `main` is 3 ahead (the receipt and
+  archive commits only) and 0 behind.
+- The broken Codex ref that blocked `git fetch` was quarantined; see below.
+  `git for-each-ref` reports no broken refs, and `git refs verify` passes.
 - **Held, uncommitted and untouched:** `godot/project.godot`. It is an editor
   re-save: sections reordered and `export/convert_text_resources_to_binary=true`
   removed, the same shape as the closeout's `stephen-project.godot.patch`.
@@ -34,45 +30,89 @@ patches, recovery refs, branch list and broken-ref diagnostic are in
   pass. The release build was not rebuilt because `target/release/orrery` was
   serving the Orrery MCP server.
 
+## Broken ref quarantine (authorized)
+
+Stephen authorized quarantining this one file. The pre-checks all passed:
+
+- canonical gitdir `/home/stephen/Projects/astrolabe/.git`, and the file's
+  realpath lies under `.git/refs/codex/turn-diffs/`
+- regular file, not a symlink, 0 bytes
+- not in `packed-refs`, and no reflog file
+- no process holds it open, and no `git` process was running
+
+`stat` before the move:
+
+```
+path=.git/refs/codex/turn-diffs/checkpoints/0b6da14c09b216219274e2ecc1f5ccbe83a5f1a9b4dc241bef47fc4212f93c2b/6348d3f362e611c4ae3da38e2c5df591063bd2c3759f1062be357fc3c2e6bd7d/1789969371978/223493b6-15ea-4c40-922b-4e1a596f52d0
+size=0 mode=644(-rw-r--r--) mtime=2026-09-21 01:42:51.992713503 -0400 inode=46061530 dev=35 links=1
+```
+
+Quarantine location (ignored, same btrfs filesystem, moved with a rename):
+`output/ref-quarantine-20261113/223493b6-15ea-4c40-922b-4e1a596f52d0`.
+
+The rename kept inode 46061530, and the ref is gone from `.git/refs`. Nothing
+else under `.git` was touched. Afterwards `git fetch origin` exited 0 with no
+new objects (`origin/main` `2c61d85`, `origin/gltf` `940c454`). The three
+`refs/keep/astrolabe-cleanup-20261113/*` refs still resolve to their full
+hashes.
+
+To restore the ref, from the repository root:
+`mv -n output/ref-quarantine-20261113/223493b6-15ea-4c40-922b-4e1a596f52d0 '.git/refs/codex/turn-diffs/checkpoints/0b6da14c09b216219274e2ecc1f5ccbe83a5f1a9b4dc241bef47fc4212f93c2b/6348d3f362e611c4ae3da38e2c5df591063bd2c3759f1062be357fc3c2e6bd7d/1789969371978/223493b6-15ea-4c40-922b-4e1a596f52d0'`
+(restoring it breaks `git fetch` again).
+
 ## Submodules
 
 The eight third-party and `astrolabe-*` pins can be fetched from their remotes
 (the `astrolabe-csharp`/`astrolabe-gltf` pins are ancestors of `origin/main`).
 
-These two pins are local-only, and a fresh clone cannot check them out:
+Two pins are local-only:
 
 | Submodule | Pin | Only local ref | Remote |
 |---|---|---|---|
 | `reference/BinarySerializer` | `bdec9d1f79c50803b672e9e8192427e76b2a9254` | `astrolabe-csharp-snapshot` | upstream `BinarySerializer/BinarySerializer` lacks it |
 | `reference/BinarySerializer.OpenSpace` | `ab4b9cc869e1ebe94e2a456e1dac6749ca2d24f3` | `astrolabe-csharp-snapshot` | upstream `BinarySerializer/BinarySerializer.OpenSpace` lacks it |
 
-Both commits are by UnderSampled, 2026-09-11 ("Preserve local ... edits before
-Astrolabe Rust rewrite"). `git ls-remote git@github.com:UnderSampled/<name>.git`
-returned `Repository not found` for both names, and `gh` is not installed on
-Zephyrus. With no verified fork, `.gitmodules` and the submodule remotes were
-left unchanged.
+- **Already published, not new.** `git ls-tree origin/main` shows the same two
+  gitlinks as `HEAD`, and they have been there since `d116c85` (2026-09-12).
+  `git log origin/main..HEAD` touches neither path nor `.gitmodules`. The
+  local commits add no new submodule requirement.
+- **Not needed for the main build.** No Cargo path dependency, build script or
+  tool reaches into `reference/`. The workspace members are `crates/*` plus the
+  root package, and the repository has no CI config. AGENTS.md and the README
+  describe both submodules as former C# dependencies kept as research
+  references. A fresh clone can build without initializing them; only
+  `git submodule update --init` of those two paths fails.
+- **No forks exist.** The owner, from `origin`, is `UnderSampled`
+  (`git@github.com:UnderSampled/astrolabe.git`). `ssh -T git@github.com`
+  authenticates as `UnderSampled`. `gh` is not installed, and there is no
+  credential-helper username. `git ls-remote git@github.com:UnderSampled/BinarySerializer.git`
+  and the same for `BinarySerializer.OpenSpace` both return
+  `Repository not found` while authenticated as the owner, so neither fork
+  exists. `.gitmodules` is unchanged.
 
-**hype-decomp** (`~/Projects/hype-decomp`) is clean and on `main` at
-`a83a9c8`, with no remote. It needs its own GitHub repo, created and pushed by
-Stephen. It was left untouched.
+**hype-decomp** is not a submodule or gitlink of Astrolabe, so its missing
+remote does not block pushing Astrolabe. Separately, a Sandbox workspace that
+continues the decompilation would need it as its own GitHub repo (clean,
+`main` at `a83a9c8`, no remote). Its local inputs (`disc/` copy, `reference/ghidra`
+and the profile executables, `evidence/*.asm`) are ignored and would need a
+separate transfer. It was left untouched.
 
-## Push blockers and commands for Stephen (not run)
+## Push readiness and commands for Stephen (not run)
 
-1. Optional, to repair fetch: remove the empty broken ref (exact path in the
-   archive README), then run `git fetch origin`.
-2. Optional, so fresh clones can check out the two BinarySerializer pins:
-   - Create forks `UnderSampled/BinarySerializer` and
-     `UnderSampled/BinarySerializer.OpenSpace`.
-   - Push the pins to the forks:
+- **Ready now:** `git -C /home/stephen/Projects/astrolabe push origin main`
+  publishes the three receipt and archive commits.
+- **Optional (C# research references only):** to make
+  `git submodule update --init` work on fresh clones for the two
+  BinarySerializer paths:
+  1. Create `UnderSampled/BinarySerializer` and
+     `UnderSampled/BinarySerializer.OpenSpace` on GitHub.
+  2. Push the pins:
      `git -C reference/BinarySerializer push git@github.com:UnderSampled/BinarySerializer.git astrolabe-csharp-snapshot`
      and
      `git -C reference/BinarySerializer.OpenSpace push git@github.com:UnderSampled/BinarySerializer.OpenSpace.git astrolabe-csharp-snapshot`
-   - Point the two `.gitmodules` URLs at the forks, then run
-     `git submodule sync` and commit.
-3. `git -C /home/stephen/Projects/astrolabe push origin main`
-
-Step 3 can run without steps 1 and 2. Without step 2, a fresh clone fails
-`git submodule update` for those two reference-only submodules.
+  3. Point the two `.gitmodules` URLs at the forks, run `git submodule sync`,
+     commit, then push `main` again.
+- **Held:** `godot/project.godot` stays dirty and is not part of the push.
 
 ## Worktree metadata pruned, and a sequencing slip
 
