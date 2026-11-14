@@ -53,7 +53,9 @@ The original OpenSpace engine and its decompilation are the source of truth, fol
 
 ## Working rule
 
-Work directly on `main`. This is a single-developer project: do not create branches unless Stephen asks, and do not push without being asked. Commit as you go, and run the gate at merge-point-sized steps.
+Work directly on `main`. This is a single-developer project: do not create branches unless UnderSampled asks, and do not push without being asked. Commit as you go, and run the gate at merge-point-sized steps.
+
+Keep one canonical checkout per host and develop on trunk; avoid persistent sibling copies or worktrees. Everything a developer creates for the project counts toward one **200 GB** scratch budget: the game copy, generated output, build targets, downloaded toolchains, temporary environments and disposable test copies, including those outside the repository. Measure the footprint before large operations and report it at handoff (reflinked copies share blocks, so say whether a figure is apparent or allocated size). Clean up any workspace, download or process you created once it is done, failed attempts included. Keep the runnable project, source, real saves, requested captures and evidence that can't be regenerated.
 
 ## Debugging failed behavior
 
