@@ -12,6 +12,7 @@ const SAVE_STATE = preload("res://game/save_state.gd")
 const BEHAVIOR = preload("res://addons/astrolabe/behavior/behavior.gd")
 const INITIAL_ROUTE_ERROR_META := "astrolabe_initial_route_error"
 const LEVEL_END_META := "astrolabe_level_end"
+const START_LEVEL_META := "astrolabe_start_level"
 
 ## Assign an inherited scene saved under game/ to preserve designer improvements.
 @export var menu_scene: PackedScene
@@ -87,9 +88,24 @@ func _ready() -> void:
         details.text = str(root.get_meta(LEVEL_END_META))
         root.remove_meta(LEVEL_END_META)
         status.show()
+    # Developer start: ASTROLABE_START_LEVEL=<level> enters that converted level
+    # directly (see game_session.gd). Returning to the menu does not start it again.
+    var start_level := OS.get_environment("ASTROLABE_START_LEVEL").strip_edges().to_lower()
+    var start_requested := not start_level.is_empty() and not root.has_meta("astrolabe_start_level_used")
+    if start_requested:
+        root.set_meta("astrolabe_start_level_used", true)
+        if ResourceLoader.exists("res://generated/hype/levels/%s/level.tscn" % start_level):
+            root.set_meta(START_LEVEL_META, start_level)
+        else:
+            start_requested = false
+            details.text = "ASTROLABE_START_LEVEL: \"%s\" is not converted." % start_level
+            status.show()
+            push_error(details.text)
     if OS.get_environment("ASTROLABE_SMOKE") == "new" and not new_game.disabled:
         var check: Node = load("res://game/smoke_check.gd").new()
         root.add_child.call_deferred(check)
+        open_game.call_deferred("res://game/new_game.tscn", new_game)
+    elif start_requested and not new_game.disabled:
         open_game.call_deferred("res://game/new_game.tscn", new_game)
 
 func _show_menu_error() -> void:
@@ -177,6 +193,7 @@ func _input(event: InputEvent) -> void:
 
 func _on_new_game_pressed() -> void:
     get_tree().root.remove_meta(SAVE_STATE.LOAD_SOURCE_META)
+    get_tree().root.remove_meta(START_LEVEL_META)
     open_game("res://game/new_game.tscn", new_game)
 
 func _on_load_game_pressed() -> void:

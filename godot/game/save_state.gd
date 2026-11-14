@@ -283,6 +283,8 @@ static func read() -> Dictionary:
 ## Each converted SaveGameN slot, in name order.
 static func original_files() -> PackedStringArray:
     var files := PackedStringArray()
+    # No imported save is an ordinary state, not an error to log.
+    if not DirAccess.dir_exists_absolute(ORIGINAL_SAVES): return files
     for name in DirAccess.get_files_at(ORIGINAL_SAVES):
         if name.ends_with(".cfg"): files.append(name)
     files.sort()

@@ -17,7 +17,12 @@ const StandInReport = preload("res://addons/astrolabe/behavior/stand_in_report.g
 const LOADING_SCREEN_PATH := NodePath("/root/LevelTransition/LoadingScreen")
 const INITIAL_ROUTE_ERROR_META := "astrolabe_initial_route_error"
 const LEVEL_END_META := "astrolabe_level_end"
+const START_LEVEL_META := "astrolabe_start_level"
 @export var new_game: bool = false
+## Developer start (ASTROLABE_START_LEVEL): enter any converted level as the
+## source's plain map change does, at the main actor's authored placement and
+## with New Game state. The original offers no such menu route.
+var developer_start := false
 
 signal loading_stage_changed(stage: String, elapsed_ms: float)
 signal initial_level_transition_finished(result: Dictionary)
@@ -216,6 +221,11 @@ func _ready() -> void:
 
 func request_initial_level() -> void:
     _initial_transition_pending = true
+    var start_level := str(get_tree().root.get_meta(START_LEVEL_META, ""))
+    if new_game and not start_level.is_empty():
+        developer_start = true
+        initial_level_name = start_level
+        level_path = "res://generated/hype/levels/%s/level.tscn" % start_level
     var transitions := get_node_or_null("/root/LevelTransition")
     if transitions != null:
         if not new_game:
@@ -331,6 +341,9 @@ func open_level() -> void:
         return
     bind_source_camera_controller_state()
     stage("instantiated", "Starting the opening..." if new_game else "Restoring saved game...")
+    if developer_start:
+        await _open_developer_start()
+        return
     actor = SAVE_STATE.resolve_player(level)
     brain = actor.get_node_or_null("Brain") if actor != null else null
     if str(selected_save.get("source", "")) == SAVE_STATE.TRAVEL_SOURCE:
@@ -475,6 +488,35 @@ func _open_travel_save() -> void:
     ready_to_play = true
     loading = false
     stage("playable", "Game loaded")
+    _finish_initial_transition(true, "")
+
+
+## Every Brain starts from its converted initial state, as after a plain map
+## change with no named entry. Nothing from another level is carried in.
+func _open_developer_start() -> void:
+    actor = _destination_actor(level)
+    brain = actor.get_node_or_null("Brain") if actor != null else null
+    if actor == null or brain == null:
+        fail("The level %s has no main actor with a Brain." % initial_level_name)
+        return
+    add_child(level)
+    _locate_player_sector()
+    await get_tree().physics_frame
+    if not is_inside_tree(): return
+    _bind_main_microphone(actor, brain)
+    await get_tree().process_frame
+    if not is_inside_tree(): return
+    if SOURCE_CAMERA.source_primary_camera(get_viewport()) != null:
+        if not restore_source_camera_presentation(): return
+    else:
+        # No source camera registered itself: keep a view, and say so.
+        push_warning("Level %s registered no primary source camera; using the session camera." % initial_level_name)
+        demo_camera.set("target", actor)
+        demo_camera.make_current()
+    opening_finished = true
+    ready_to_play = true
+    loading = false
+    stage("playable", "Explore %s" % initial_level_name)
     _finish_initial_transition(true, "")
 
 
