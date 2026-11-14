@@ -261,6 +261,19 @@ impl<'a> Iterator for AstWalk<'a> {
                 } => {
                     self.expressions(child_depth, &[actor, field, mode, value]);
                 }
+                Statement::MoveCameraOffset {
+                    actor,
+                    mode,
+                    vector,
+                    ..
+                } => self.expressions(child_depth, &[actor, mode, vector]),
+                Statement::SetCameraTargetPosition { actor, position }
+                | Statement::SetCameraPosition { actor, position } => {
+                    self.expressions(child_depth, &[actor, position])
+                }
+                Statement::SetCameraOptimalPosition { actor } => {
+                    self.expressions(child_depth, &[actor])
+                }
                 Statement::ChangeCameraDistance {
                     actor,
                     mode,

@@ -658,6 +658,27 @@ impl Parser<'_> {
                     mode: self.expression(indent + 1)?,
                     value: self.expression(indent + 1)?,
                 },
+                (4, 150..=152) => Statement::MoveCameraOffset {
+                    offset: match id {
+                        150 => CameraOffset::Target,
+                        151 => CameraOffset::Look,
+                        _ => CameraOffset::Shift,
+                    },
+                    actor: self.expression(indent + 1)?,
+                    mode: self.expression(indent + 1)?,
+                    vector: self.expression(indent + 1)?,
+                },
+                (4, 176) => Statement::SetCameraTargetPosition {
+                    actor: self.expression(indent + 1)?,
+                    position: self.expression(indent + 1)?,
+                },
+                (4, 165) => Statement::SetCameraPosition {
+                    actor: self.expression(indent + 1)?,
+                    position: self.expression(indent + 1)?,
+                },
+                (4, 175) => Statement::SetCameraOptimalPosition {
+                    actor: self.expression(indent + 1)?,
+                },
                 (4, 143) => Statement::ChangeCameraDistance {
                     actor: self.expression(indent + 1)?,
                     mode: self.expression(indent + 1)?,
@@ -3090,6 +3111,31 @@ impl Writer<'_> {
                         self.expression(value, indent + 1)?;
                     }
                 }
+                Statement::MoveCameraOffset {
+                    offset,
+                    actor,
+                    mode,
+                    vector,
+                } => {
+                    self.node(4, offset.row(), indent);
+                    for value in [actor, mode, vector] {
+                        self.expression(value, indent + 1)?;
+                    }
+                }
+                Statement::SetCameraTargetPosition { actor, position } => {
+                    self.node(4, 176, indent);
+                    self.expression(actor, indent + 1)?;
+                    self.expression(position, indent + 1)?;
+                }
+                Statement::SetCameraPosition { actor, position } => {
+                    self.node(4, 165, indent);
+                    self.expression(actor, indent + 1)?;
+                    self.expression(position, indent + 1)?;
+                }
+                Statement::SetCameraOptimalPosition { actor } => {
+                    self.node(4, 175, indent);
+                    self.expression(actor, indent + 1)?;
+                }
                 Statement::ChangeCameraDistance {
                     actor,
                     mode,
@@ -5015,6 +5061,68 @@ mod partial_tests {
             );
             assert_eq!(codec.write(&script)?, bytes);
         }
+        Ok(())
+    }
+
+    #[test]
+    fn camera_offset_and_position_procedures_reconstruct() -> Result<()> {
+        // Camera_MoveTarget(Self, 1, dsg 0); Camera_MoveLookTarget(Self, 0, dsg 0);
+        // Camera_MoveShift(Self, -1, dsg 0); Camera_SetTargetPosition(Self, dsg 0);
+        // Camera_SetPosition(Self, dsg 0); Camera_SetCameraPosition(Self)
+        let (codec, bytes) = partial(&[
+            (4, 150, 1),
+            (0, 4, 2),
+            (12, 1, 2),
+            (11, 0, 2),
+            (4, 151, 1),
+            (0, 4, 2),
+            (12, 0, 2),
+            (11, 0, 2),
+            (4, 152, 1),
+            (0, 4, 2),
+            (12, 0xffff_ffff, 2),
+            (11, 0, 2),
+            (4, 176, 1),
+            (0, 4, 2),
+            (11, 0, 2),
+            (4, 165, 1),
+            (0, 4, 2),
+            (11, 0, 2),
+            (4, 175, 1),
+            (0, 4, 2),
+            (8, 0, 0),
+        ]);
+        let script = codec.read(&bytes)?;
+        assert!(script.unsupported_fragments().is_empty());
+        let offsets = script
+            .statements
+            .iter()
+            .filter_map(|statement| match statement {
+                Statement::MoveCameraOffset { offset, .. } => Some(*offset),
+                _ => None,
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(
+            offsets,
+            [
+                CameraOffset::Target,
+                CameraOffset::Look,
+                CameraOffset::Shift
+            ]
+        );
+        assert!(matches!(
+            script.statements[3],
+            Statement::SetCameraTargetPosition { .. }
+        ));
+        assert!(matches!(
+            script.statements[4],
+            Statement::SetCameraPosition { .. }
+        ));
+        assert!(matches!(
+            script.statements[5],
+            Statement::SetCameraOptimalPosition { .. }
+        ));
+        assert_eq!(codec.write(&script)?, bytes);
         Ok(())
     }
 

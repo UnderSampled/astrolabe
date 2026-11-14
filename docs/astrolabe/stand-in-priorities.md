@@ -100,7 +100,8 @@ features the paths didn't use, or to Brigand play that wasn't reached:
 - Inventory: `1-118`, `1-119`, `3-197`, `3-199`.
 - Menus and map: `4-374`, `4-336`, `4-272` (`4-334` is ported: Hype's script opens the inventory).
 - Magic: `4-438`.
-- Camera: `4-154`, `4-150`, `4-152`, `4-151`, `4-175`, `4-148`, `4-146`, `4-140`, `3-75`. Older
+- Camera: `4-154`, `4-148`, `4-146`, `4-140`, `3-75` (`4-150` to `4-152` and `4-175` were on this
+  list and are ported since). Older
   stand-ins.md text called the 437 camera requests among the most reached. On
   these paths only 437's position-update guard (item 11) fired.
 - Bindings: `unbound-waypoint`, which has no compiled site in either level.

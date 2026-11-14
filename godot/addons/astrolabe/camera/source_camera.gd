@@ -2,8 +2,9 @@ extends Camera3D
 ## Native target and framing addressed by the compiled camera AI API.
 ## Mode 0 applies source follow motion to its owning actor's native pose.
 ## Mode 3 aims the authored eye; mode 6 preserves its authored orientation.
-## Primary viewport selection reuses the framing reset and contact-sector owner.
-## Copying another camera's pose and optimal placement remain separate contracts.
+## Primary viewport selection reuses the framing reset and contact-sector owner;
+## its placement policies copy the previous camera's pose or take the optimal
+## placement, which Camera_SetCameraPosition also requests directly.
 
 @export var motion_mode: int = 0
 @export var initial_motion_mode: int = 0
@@ -64,6 +65,13 @@ var previous_look_radius := 0.0
 var slope_pitch_adjustment := 0.0
 var _eye_displacement_pending := false
 var _eye_displacement := Vector3.ZERO
+## Camera +0x5c and component-flag bit 1 (00441030): the focus point supplied
+## by Procedure_Camera_SetTargetPosition. 0051d140 takes it as the frame's
+## focus instead of the target Perso's. The update clears the flag with the
+## other component flags; active parameter flag 0x10 supplies it again on
+## every update (00545d80).
+var _supplied_focus_pending := false
+var _supplied_focus := Vector3.ZERO
 var source_mode_zero_action_flags: int = 0 # parameter +0x92, read by 00440e30
 var source_controller_position_24 := Vector3.ZERO
 var source_controller_position_30 := Vector3.ZERO
@@ -271,9 +279,6 @@ func source_select_primary(context: Variant, previous_policy: Variant, placement
     var reset_selected := not source_viewport_registered
     if not reset_selected:
         placement = 0
-    if placement == 2:
-        # The optimal-placement solver (005285f0) has a wider matrix contract.
-        return false
     if reset_selected and not _source_can_reset_for_selection(): return false
     if reset_previous == 1 and (not previous.has_method("_source_can_reset_for_selection") or not bool(previous.call("_source_can_reset_for_selection"))):
         return false
@@ -295,6 +300,9 @@ func source_select_primary(context: Variant, previous_policy: Variant, placement
         previous.set("source_viewport_context", 0)
         previous.set("source_secondary_viewport_context", 0)
         previous.set("source_auxiliary_viewport_context", 0)
+    if placement == 2:
+        # 00546210 ends with the optimal placement and nothing else.
+        return source_set_optimal_position()
     if placement == 1:
         # 00546210 copies the previous owner's global matrix (+0x24) into the
         # selected camera's local and global matrices, then shares the sector
@@ -500,6 +508,8 @@ func source_update_position() -> bool:
     # Capture before calculation; source clears only the initially present bit.
     var clear_initial_snap := (mode_zero_parameter_flags & 8) != 0
     var saved_action_flags := source_mode_zero_action_flags
+    if (mode_zero_parameter_flags & 0x10) != 0:
+        _supplied_focus_pending = true
     var result := false
     if motion_mode == 0:
         result = _source_update_mode_zero()
@@ -520,6 +530,7 @@ func source_update_position() -> bool:
         if clear_initial_snap:
             mode_zero_parameter_flags &= ~8
         source_clear_eye_displacement()
+        _supplied_focus_pending = false
         # Calculation ORs frame actions into shared parameters; it does not
         # persist a recovery 0x414 or input 0x880 on the actor's active preset.
         source_mode_zero_action_flags = saved_action_flags
@@ -547,6 +558,8 @@ func _source_update_mode_three() -> bool:
         return false
     var offset := look_offset if look_offset != Vector3.ZERO else Vector3(0,0,0.05)
     var point := targeted_actor.global_position + targeted_actor.global_basis.orthonormalized() * (actor_offset + offset)
+    if _supplied_focus_pending:
+        point = _supplied_focus
     var direction := point - eye.global_position
     if not point.is_finite() or not direction.is_finite() or direction.length_squared() < 0.0000000001:
         return false
@@ -587,7 +600,7 @@ func source_mode_zero_target_geometry() -> Dictionary:
         "target_position": targeted_actor.global_position,
         "anchor": anchor,
         "candidate": anchor + basis * mode_zero_target_offset,
-        "focus": anchor + basis * look,
+        "focus": _supplied_focus if _supplied_focus_pending else anchor + basis * look,
         "minimum_distance": mode_zero_distance.x,
         "maximum_distance": mode_zero_distance.y,
     }
@@ -673,7 +686,7 @@ func source_mode_zero_live_pivot() -> Dictionary:
     var target_offset := actor_basis * mode_zero_target_offset
     var look := mode_zero_look_offset if mode_zero_look_offset != Vector3.ZERO else Vector3(0, 0, 0.05)
     pivot["candidate"] = pivot["anchor"] + target_offset
-    pivot["focus"] = pivot["anchor"] + actor_basis * look
+    pivot["focus"] = _supplied_focus if _supplied_focus_pending else pivot["anchor"] + actor_basis * look
     pivot["position_source"] = position_source
     pivot["sample_count"] = int(data3d.get("sample_count", 0))
     pivot["motion_inputs"] = data3d
@@ -1426,6 +1439,151 @@ func source_has_eye_displacement() -> bool:
 
 func source_clear_eye_displacement() -> void:
     _eye_displacement_pending = false
+
+## Procedure_Camera_MoveTarget, MoveLookTarget and MoveShift (4-150 to 4-152;
+## 00547200, 00547360, 005474c0) write one vector of the active parameters:
+## the target offset (+0x0c), the look offset (+0x18) or the shift (+0x24), in
+## the target's own axes. Mode 0 stores the vector, 1 adds it and -1 copies the
+## initial parameters' vector. Parameter modes 101, 104 and 105 write another
+## block, which is not mapped; any other mode word stores an unset stack vector
+## in the source and is refused here.
+func source_move_offset(which: int, mode: int, vector: Vector3) -> bool:
+    if not vector.is_finite() or which not in [0, 1, 2] or motion_mode in [101, 104, 105]:
+        return false
+    var value: Vector3 = [mode_zero_target_offset, mode_zero_look_offset, mode_zero_actor_offset][which]
+    match mode:
+        0: value = vector
+        1: value += vector
+        -1:
+            if initial_framing == null: return false
+            value = [initial_framing.target_offset, initial_framing.look_offset, initial_framing.actor_offset][which]
+        _: return false
+    match which:
+        0: mode_zero_target_offset = value
+        1:
+            mode_zero_look_offset = value
+            look_offset = value
+        2:
+            mode_zero_actor_offset = value
+            actor_offset = value
+    return true
+
+## Procedure_Camera_SetTargetPosition (4-176, 005491b0): the active parameter
+## flags become 0x10 alone, and the point is the supplied focus.
+func source_set_target_position(point: Vector3) -> bool:
+    if not point.is_finite() or motion_mode in [101, 104, 105]:
+        return false
+    mode_zero_parameter_flags = 0x10
+    _supplied_focus = point
+    _supplied_focus_pending = true
+    return true
+
+## The focus 0051d330 (called with its snap argument) and 0051d140 compute:
+## the supplied point, else the target's translation plus its rotated shift
+## and look offsets. 0051c8d0 still steps the session's pivot hold.
+func _source_snapped_focus() -> Variant:
+    if _supplied_focus_pending:
+        return _supplied_focus
+    if mode_zero_target_child_index != -1 or not is_instance_valid(targeted_actor) or not targeted_actor.is_inside_tree():
+        return null
+    var target_position := targeted_actor.global_position
+    if controller_state != null and controller_state.has_method("smooth_mode_zero_pivot"):
+        controller_state.call("smooth_mode_zero_pivot", target_position, target_position, SOURCE_MODE_ZERO_PIVOT_THRESHOLD_SQUARED)
+    var look := mode_zero_look_offset if mode_zero_look_offset != Vector3.ZERO else Vector3(0, 0, 0.05)
+    return target_position + targeted_actor.global_basis.orthonormalized() * (mode_zero_actor_offset + look)
+
+## Procedure_Camera_SetPosition (4-165, 005483a0): the eye goes to the point
+## and its sector is researched there (00447bf0). It is then turned by the
+## focus: source +Y toward the focus and source Z up. That is the reverse of
+## the frame consumer and of the optimal placement (005285f0), which put +Y
+## away from the focus, so the eye faces away until an update aims it again
+## (both subtractions were checked in the executable, at 548465 and 5286f5).
+## A focus at the eye, or straight above or below it, leaves the rotation
+## alone. The component flags are cleared.
+func source_set_position(point: Vector3) -> bool:
+    var owner := get_parent() as Node3D
+    if owner == null or not owner.is_inside_tree() or not point.is_finite():
+        return false
+    owner.global_position = point
+    if not _source_refresh_owner_sector_at(owner, point):
+        return false
+    var focus: Variant = _source_snapped_focus()
+    if focus == null:
+        return false
+    var direction: Vector3 = focus - point
+    if direction != Vector3.ZERO and direction.cross(Vector3.UP) != Vector3.ZERO:
+        owner.global_basis = Basis.looking_at(-direction, Vector3.UP, true)
+    source_clear_eye_displacement()
+    _supplied_focus_pending = false
+    return true
+
+## Procedure_Camera_SetCameraPosition (4-175) and placement policy 2 of the
+## viewport switch: 005285f0 puts the eye at its optimal position at once.
+## 0051d330 (snap argument) gives the anchor and the focus, and 0051db70 the
+## candidate eye. When static geometry lies between the anchor and the
+## candidate (0052a740), the camera's swept query from the current eye, run
+## with the target's sector (0052a450 -> 00463df0), decides: no contact leaves
+## the camera where it is, and a contact puts the eye 0.02 short of it. The
+## eye then faces the focus (source +Y away from it, source Z up), its sector
+## is researched there and the component flags are cleared. Parameter modes
+## 101, 104 and 105 take their angles from another block, which is not mapped.
+func source_set_optimal_position() -> bool:
+    var owner := get_parent() as Node3D
+    if owner == null or not owner.is_inside_tree() or motion_mode in [101, 104, 105]:
+        return false
+    var focus: Variant = _source_snapped_focus()
+    if focus == null or mode_zero_target_child_index != -1 or not is_instance_valid(targeted_actor) or not targeted_actor.is_inside_tree():
+        return false
+    var anchor := targeted_actor.global_position + targeted_actor.global_basis.orthonormalized() * mode_zero_actor_offset
+    var current := owner.global_position
+    var candidate: Vector3
+    if _eye_displacement_pending:
+        # 0051db70 copies a supplied motion instead of solving one.
+        candidate = current + _eye_displacement
+    else:
+        var orientation := source_mode_zero_orientation_54()
+        if orientation.is_empty():
+            return false
+        var solved := source_compute_mode_zero_candidate(anchor, current, orientation["orientation"], source_mode_zero_vertical_limits())
+        if solved.is_empty():
+            return false
+        candidate = solved["position"]
+    var position := candidate
+    if anchor != candidate:
+        var context := _source_collision_context()
+        if context.is_empty():
+            return false
+        var blocked: Variant = _source_mode_zero_static_geometry_blocked(anchor, candidate, context)
+        if blocked == null:
+            return false
+        if bool(blocked):
+            var target_sector := _source_sector_for(targeted_actor)
+            if target_sector == null:
+                return false
+            var target_reachable := _source_collision_sectors([target_sector])
+            if target_reachable.is_empty():
+                return false
+            var contact: Variant = _source_camera_ray_result(current, candidate, {"reachable": target_reachable})
+            if contact == null:
+                return false
+            if not bool(contact["blocked"]):
+                return true
+            var travelled: Vector3 = contact["hit_position"] - current
+            position = current
+            if travelled != Vector3.ZERO:
+                position += travelled.normalized() * maxf(travelled.length() - 0.02, 0.0)
+            # The source takes a zero result vector for "no contact" as well.
+            if position == Vector3.ZERO:
+                return true
+    owner.global_position = position
+    var direction: Vector3 = position - focus
+    if direction != Vector3.ZERO and direction.cross(Vector3.UP) != Vector3.ZERO:
+        owner.global_basis = Basis.looking_at(-direction, Vector3.UP, true)
+    if not _source_refresh_owner_sector_at(owner, position):
+        return false
+    source_clear_eye_displacement()
+    _supplied_focus_pending = false
+    return true
 
 ## 0051c7b0 captures00448350's final sector-root child before researching its
 ## third position. A nonnull hit other than that child selects the third point;

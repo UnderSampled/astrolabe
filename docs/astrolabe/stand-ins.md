@@ -45,10 +45,6 @@ row here. Replace them in order of what blocks play.
 | `4-374` | Proc_ActivateMapMotorMode | Map does not open | Native map screen |
 | `4-336` | Proc_ActivateSaveGameMotorMode | Save the game through the authored save | Open the source save flow |
 | `4-154` | Procedure_Camera_Move | Keep native camera tuning | Drive source_camera.gd |
-| `4-150` | Procedure_Camera_MoveTarget | Keep native camera tuning | Drive source_camera.gd |
-| `4-152` | Procedure_Camera_MoveShift | Keep native camera tuning | Drive source_camera.gd |
-| `4-151` | Procedure_Camera_MoveLookTarget | Keep native camera tuning | Drive source_camera.gd |
-| `4-175` | Procedure_Camera_SetCameraPosition | Keep native camera tuning | Drive source_camera.gd |
 | `4-148` | Procedure_Camera_ChangeCamAngularInertia | Keep native camera tuning | Drive source_camera.gd |
 | `4-146` | Procedure_Camera_ChangeCamLinearInertia | Keep native camera tuning | Drive source_camera.gd |
 | `4-140` | Procedure_Camera_ShowInfo | Debug text is not shown | None needed if it stays debug-only |

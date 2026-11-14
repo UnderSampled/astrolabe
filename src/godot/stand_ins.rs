@@ -51,15 +51,6 @@ pub(super) const STAND_INS: &[StandIn] = &[
         "save the game through the authored save",
     ),
     entry("4-154", "Procedure_Camera_Move", "", KEEP_CAMERA),
-    entry("4-150", "Procedure_Camera_MoveTarget", "", KEEP_CAMERA),
-    entry("4-152", "Procedure_Camera_MoveShift", "", KEEP_CAMERA),
-    entry("4-151", "Procedure_Camera_MoveLookTarget", "", KEEP_CAMERA),
-    entry(
-        "4-175",
-        "Procedure_Camera_SetCameraPosition",
-        "",
-        KEEP_CAMERA,
-    ),
     entry(
         "4-148",
         "Procedure_Camera_ChangeCamAngularInertia",

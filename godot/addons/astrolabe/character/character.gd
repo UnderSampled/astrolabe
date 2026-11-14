@@ -1813,6 +1813,25 @@ func source_camera_change_distance(actor: Variant, mode: int, minimum: float, ma
     var camera: Node = _source_camera_of(actor)
     return camera != null and bool(camera.call("source_change_distance", mode, minimum, maximum))
 
+## Proc150 to 152, 165 and 176: `actor` is the camera Perso. AI vectors use
+## source coordinates; convert once at this native boundary.
+func source_camera_move_offset(actor: Variant, which: int, mode: int, vector: Vector3) -> bool:
+    var camera := _source_camera_of(actor)
+    return camera != null and camera.has_method("source_move_offset") and bool(camera.call("source_move_offset", which, mode, Vector3(vector.x, vector.z, -vector.y)))
+
+func source_camera_set_target_position(actor: Variant, point: Vector3) -> bool:
+    var camera := _source_camera_of(actor)
+    return camera != null and camera.has_method("source_set_target_position") and bool(camera.call("source_set_target_position", Vector3(point.x, point.z, -point.y)))
+
+## Proc175: the camera Perso takes its optimal position at once (005285f0).
+func source_camera_set_optimal_position(actor: Variant) -> bool:
+    var camera := _source_camera_of(actor)
+    return camera != null and camera.has_method("source_set_optimal_position") and bool(camera.call("source_set_optimal_position"))
+
+func source_camera_set_position(actor: Variant, point: Vector3) -> bool:
+    var camera := _source_camera_of(actor)
+    return camera != null and camera.has_method("source_set_position") and bool(camera.call("source_set_position", Vector3(point.x, point.z, -point.y)))
+
 ## Function_Camera_Get* for the ids carried by Expression::CameraValue.
 func source_camera_value(actor: Variant, getter: int, selector: int) -> Variant:
     var camera: Node = _source_camera_of(actor)

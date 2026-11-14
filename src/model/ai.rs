@@ -487,6 +487,33 @@ pub enum Statement {
         mode: Expression,
         value: Expression,
     },
+    /// Procedure_Camera_MoveTarget, MoveLookTarget and MoveShift (150 to 152;
+    /// 00547200, 00547360, 005474c0) write one offset vector of the camera's
+    /// active parameters: `mode` 0 stores it, 1 adds it and -1 restores the
+    /// initial parameters' vector.
+    MoveCameraOffset {
+        offset: CameraOffset,
+        actor: Expression,
+        mode: Expression,
+        vector: Expression,
+    },
+    /// Procedure_Camera_SetTargetPosition (176, 005491b0) supplies a fixed
+    /// focus point (camera +0x5c) and leaves parameter flag 0x10 alone set.
+    SetCameraTargetPosition {
+        actor: Expression,
+        position: Expression,
+    },
+    /// Procedure_Camera_SetPosition (165, 005483a0) places the eye and turns
+    /// it by the snapped focus.
+    SetCameraPosition {
+        actor: Expression,
+        position: Expression,
+    },
+    /// Procedure_Camera_SetCameraPosition (175, 00549170 -> 005285f0) puts the
+    /// eye at its optimal position at once.
+    SetCameraOptimalPosition {
+        actor: Expression,
+    },
     /// Proc143 (00546510) writes the camera distance window. `mode` -3..6
     /// selects which bound changes; the result is clamped to 0 <= min <= max.
     ChangeCameraDistance {
@@ -1233,6 +1260,26 @@ pub enum Expression {
     And(Box<Expression>, Box<Expression>),
     Or(Box<Expression>, Box<Expression>),
     Not(Box<Expression>),
+}
+/// The parameter vector a `Statement::MoveCameraOffset` writes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum CameraOffset {
+    /// +0x0c, added to the target anchor for the eye's candidate position.
+    Target,
+    /// +0x18, added to the anchor for the focus point.
+    Look,
+    /// +0x24, the shift that moves the anchor off the target Perso.
+    Shift,
+}
+impl CameraOffset {
+    /// The procedure table row.
+    pub fn row(self) -> u32 {
+        match self {
+            Self::Target => 150,
+            Self::Look => 151,
+            Self::Shift => 152,
+        }
+    }
 }
 /// The map-screen table a `Statement::SetMapFlag` writes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -2694,6 +2741,24 @@ impl Script {
                         for value in [actor, field, mode, value] {
                             expression(value, variables, depth + 1, count)?;
                         }
+                    }
+                    Statement::MoveCameraOffset {
+                        actor,
+                        mode,
+                        vector,
+                        ..
+                    } => {
+                        for value in [actor, mode, vector] {
+                            expression(value, variables, depth + 1, count)?;
+                        }
+                    }
+                    Statement::SetCameraTargetPosition { actor, position }
+                    | Statement::SetCameraPosition { actor, position } => {
+                        expression(actor, variables, depth + 1, count)?;
+                        expression(position, variables, depth + 1, count)?;
+                    }
+                    Statement::SetCameraOptimalPosition { actor } => {
+                        expression(actor, variables, depth + 1, count)?;
                     }
                     Statement::ChangeCameraDistance {
                         actor,

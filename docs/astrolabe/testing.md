@@ -48,7 +48,7 @@ state, nothing carried in from another level. The original has no such menu
 route, and most levels are reached with later story state than this, so use it to
 look at a level, not to judge its story logic.
 
-Two focused probes run on the developer start and drive the level's own
+Three focused probes run on the developer start and drive the level's own
 generated AI, each with its own user data directory and a JSON report:
 
 ```sh
@@ -56,6 +56,8 @@ ASTROLABE_START_LEVEL=manoir godot --path godot --headless --audio-driver Dummy 
   --script res://tests/inventory_ai_probe.gd -- "$PWD/output/inventory-ai.json"
 ASTROLABE_START_LEVEL=cachots godot --path godot --headless --audio-driver Dummy \
   --script res://tests/map_state_probe.gd -- "$PWD/output/map-state.json" 80
+ASTROLABE_START_LEVEL=toras godot --path godot --headless --audio-driver Dummy \
+  --script res://tests/camera_procedures_probe.gd -- "$PWD/output/camera.json" 10 look
 ```
 
 - `inventory_ai_probe.gd` waits out the level's opening (cutscene actors hold
@@ -67,6 +69,14 @@ ASTROLABE_START_LEVEL=cachots godot --path godot --headless --audio-driver Dummy
   reports every change its scripts make by themselves (cachots sets a
   destination after about 3 s, Brigand's arrival after about 40 s), then checks
   that the level-change snapshot carries the state.
+- `camera_procedures_probe.gd` watches every SourceCamera for the given seconds
+  and reports what the level's scripts change through the camera procedures
+  (ciel1's flight script stores the target offset on every frame). With `look`
+  it holds the real look binding so the camera model's own rules enter and
+  leave first-person look (it sets the main actor's two look variables itself,
+  since the crossbow draw that sets them needs inventory state this start
+  lacks). It then calls the six procedures' entry points on the level's primary
+  camera and checks each result against the source behavior.
 
 ## The merge gate
 

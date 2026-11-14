@@ -3322,14 +3322,12 @@ fn statements(
                     } else {
                         value
                     }
+                } else if matches!(kind, DesignerValue::Vector(_)) {
+                    // 00523b50 copies a non-vector result's word into x
+                    // (source_vector in behavior.gd).
+                    format!("source_vector({value})")
                 } else {
-                    if matches!(kind, DesignerValue::Vector(_)) {
-                        // 00523b50 copies a non-vector result's word into x
-                        // (source_vector in behavior.gd).
-                        format!("source_vector({value})")
-                    } else {
-                        format!("{}({value})", value_type(kind))
-                    }
+                    format!("{}({value})", value_type(kind))
                 };
                 writeln!(out, "{pad}dsg_{variable} = {value}")?;
             }
@@ -4470,6 +4468,61 @@ fn statements(
                     "{pad}if not character().source_camera_change_angle({actor}, int({field}), int({mode}), float({value})):\n{pad}    fail_unsupported({})\n{pad}    {}",
                     quoted(&format!(
                         "{} requires a bound SourceCamera angle",
+                        model.path
+                    )),
+                    flow.exit()
+                )?;
+            }
+            Statement::MoveCameraOffset {
+                offset,
+                actor,
+                mode,
+                vector,
+            } => {
+                let actor = guarded_expression(out, actor, model, depth, flow)?;
+                let mode = guarded_expression(out, mode, model, depth, flow)?;
+                let vector = guarded_expression(out, vector, model, depth, flow)?;
+                let which = match offset {
+                    CameraOffset::Target => 0,
+                    CameraOffset::Look => 1,
+                    CameraOffset::Shift => 2,
+                };
+                writeln!(
+                    out,
+                    "{pad}if not character().source_camera_move_offset({actor}, {which}, int({mode}), Vector3({vector})):\n{pad}    fail_unsupported({})\n{pad}    {}",
+                    quoted(&format!(
+                        "{} requires a bound SourceCamera offset and a store, add or restore mode",
+                        model.path
+                    )),
+                    flow.exit()
+                )?;
+            }
+            Statement::SetCameraOptimalPosition { actor } => {
+                let actor = guarded_expression(out, actor, model, depth, flow)?;
+                writeln!(
+                    out,
+                    "{pad}if not character().source_camera_set_optimal_position({actor}):\n{pad}    fail_unsupported({})\n{pad}    {}",
+                    quoted(&format!(
+                        "{} requires a bound SourceCamera, its target and sectors for the optimal position",
+                        model.path
+                    )),
+                    flow.exit()
+                )?;
+            }
+            Statement::SetCameraTargetPosition { actor, position }
+            | Statement::SetCameraPosition { actor, position } => {
+                let method = if matches!(statement, Statement::SetCameraPosition { .. }) {
+                    "source_camera_set_position"
+                } else {
+                    "source_camera_set_target_position"
+                };
+                let actor = guarded_expression(out, actor, model, depth, flow)?;
+                let position = guarded_expression(out, position, model, depth, flow)?;
+                writeln!(
+                    out,
+                    "{pad}if not character().{method}({actor}, Vector3({position})):\n{pad}    fail_unsupported({})\n{pad}    {}",
+                    quoted(&format!(
+                        "{} requires a bound SourceCamera and its target for a camera position",
                         model.path
                     )),
                     flow.exit()

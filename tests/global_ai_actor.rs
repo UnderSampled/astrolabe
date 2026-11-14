@@ -154,7 +154,7 @@ fn rooted_source_camera_association_survives_rete() -> Result<()> {
     );
     let ordinary_ref = AssetRef::<Perso>::new("level:/persos/world/0/1")?;
     let ordinary = imported.load(&ordinary_ref)?;
-    ensure!(!ordinary.camera.is_some(), "ordinary actor gained a camera");
+    ensure!(ordinary.camera.is_none(), "ordinary actor gained a camera");
 
     let temp = tempfile::tempdir()?;
     astrolabe::app::save_rete(&mut imported, temp.path())?;
