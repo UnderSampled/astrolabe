@@ -35,6 +35,7 @@ fn fixture() -> Result<(Scene, Perso, Family, ActorObservation)> {
         unknown: [0; 3],
     };
     let actor = Perso {
+        capabilities: None,
         shadow: None,
         path: AssetPath::new("level:/persos/player")?,
         name: "a different display name".into(),
@@ -59,6 +60,8 @@ fn fixture() -> Result<(Scene, Perso, Family, ActorObservation)> {
         collisions: None,
     };
     let scene = Scene {
+        loading: None,
+        always_active: vec![],
         armor: None,
         inventory: None,
         map_names: None,
