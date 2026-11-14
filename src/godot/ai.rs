@@ -1165,6 +1165,8 @@ fn needs_guard(e: &Expression, model: &AiModel) -> bool {
         | Expression::ActorHitPoints(_)
         | Expression::SubtractAndGetHitPoints { .. }
         | Expression::InventoryGold
+        | Expression::InventoryIsFull
+        | Expression::InventoryItemCall { .. }
         | Expression::InventoryObject
         | Expression::InventorySelectObject(_)
         | Expression::InventoryMaximum(_)
@@ -1616,6 +1618,8 @@ fn guarded_expression(
             format!("PackedFloat32Array([{function}(float({value}) * 0.01745329238474369)])[0]")
         }
         Expression::InventoryGold
+        | Expression::InventoryIsFull
+        | Expression::InventoryItemCall { .. }
         | Expression::InventoryObject
         | Expression::InventorySelectObject(_)
         | Expression::InventoryMaximum(_) => {
@@ -1634,6 +1638,18 @@ fn guarded_expression(
                     let item = guarded_expression(out, item, model, depth, flow)?;
                     format!("select_object_payload({item})")
                 }
+                Expression::InventoryItemCall { call, item } => {
+                    let item = guarded_expression(out, item, model, depth, flow)?;
+                    let method = match call {
+                        InventoryItemCall::FindObject => "find_object",
+                        InventoryItemCall::RemoveObject => "remove_object",
+                        InventoryItemCall::AddGold => "add_gold",
+                        InventoryItemCall::SubGold => "subtract_gold",
+                    };
+                    // 00539b60 and 00535390 pass the evaluated word unconverted.
+                    format!("{method}({item})")
+                }
+                Expression::InventoryIsFull => "full_value()".into(),
                 Expression::InventoryObject => "selected_object_value()".into(),
                 _ => "gold_value()".into(),
             };
@@ -2529,6 +2545,8 @@ fn expression(e: &Expression, model: &AiModel) -> Result<String> {
         | Expression::ActorHitPoints(_)
         | Expression::SubtractAndGetHitPoints { .. }
         | Expression::InventoryGold
+        | Expression::InventoryIsFull
+        | Expression::InventoryItemCall { .. }
         | Expression::InventoryObject
         | Expression::InventorySelectObject(_)
         | Expression::InventoryMaximum(_)
@@ -2747,7 +2765,8 @@ fn blocking(
     } else {
         None
     };
-    if let Statement::WaitEndOfActionOf(actor) | Statement::WaitEndOfAnimationOf(actor) = statement {
+    if let Statement::WaitEndOfActionOf(actor) | Statement::WaitEndOfAnimationOf(actor) = statement
+    {
         // The source captures the operand once and dereferences it each update.
         let value = guarded_expression(out, actor, model, depth, flow)?;
         writeln!(
@@ -2958,9 +2977,9 @@ fn blocking(
         Statement::WaitEndOfActionOf(_) => format!(
             "not is_instance_valid(wait_actor_{id}) or wait_actor_{id}.source_action_completed()"
         ),
-        Statement::WaitEndOfAnimationOf(_) => format!(
-            "not is_instance_valid(wait_actor_{id}) or wait_actor_{id}.animation_complete"
-        ),
+        Statement::WaitEndOfAnimationOf(_) => {
+            format!("not is_instance_valid(wait_actor_{id}) or wait_actor_{id}.animation_complete")
+        }
         _ => unreachable!("nonblocking statement"),
     };
     writeln!(out, "{pad}    while active_{group}(token):")?;
@@ -4523,6 +4542,19 @@ fn statements(
                         model.path
                     )),
                     flow.group
+                )?;
+            }
+            Statement::ActivateInventoryMotorMode => {
+                // The source only requests the screen; it opens after this AI frame.
+                let id = flow.local;
+                flow.local += 1;
+                writeln!(
+                    out,
+                    "{pad}var inventory_session_{id} := source_game_session()\n{pad}if not is_instance_valid(inventory_session_{id}) or not inventory_session_{id}.has_method(\"source_request_inventory\"):\n{pad}    fail_unsupported({})\n{pad}    {exit}\n{pad}inventory_session_{id}.source_request_inventory()",
+                    quoted(&format!(
+                        "{} requires the game session's inventory screen",
+                        model.path
+                    ))
                 )?;
             }
             Statement::ToggleWideScreen

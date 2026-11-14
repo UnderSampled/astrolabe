@@ -358,6 +358,7 @@ impl<'a> Iterator for AstWalk<'a> {
                 | Statement::ChangeMap { .. }
                 | Statement::ChangeMapAtPosition { .. }
                 | Statement::ToggleWideScreen
+                | Statement::ActivateInventoryMotorMode
                 | Statement::SelectDialog
                 | Statement::EndDialog
                 | Statement::ChangeDialogBehavior
@@ -385,6 +386,7 @@ impl<'a> Iterator for AstWalk<'a> {
                 | Expression::ActorHitPoints(value)
                 | Expression::InventoryMaximum(value)
                 | Expression::InventorySelectObject(value)
+                | Expression::InventoryItemCall { item: value, .. }
                 | Expression::Sine(value)
                 | Expression::Cosine(value)
                 | Expression::ActorLocalSourceXYDistance(value)
@@ -524,6 +526,7 @@ impl<'a> Iterator for AstWalk<'a> {
                 | Expression::ActorPositionField(_)
                 | Expression::ActorSightingField(_)
                 | Expression::InventoryGold
+                | Expression::InventoryIsFull
                 | Expression::SelfPositionField
                 | Expression::WaypointReference(_)
                 | Expression::WaypointPosition(_)

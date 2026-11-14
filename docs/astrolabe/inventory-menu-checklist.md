@@ -119,7 +119,7 @@ through bindings and sprite lookups.
   a disposable copy); the source defaults from Fix 7:0 (look is Numpad0).
 - [x] Every script action takes its inputs from the bindings through the source
   composition, so shield (P), choose magic (Delete), side steps (A/S), map (End),
-  look and the rest are bound; inventory goes to the authored host (4-334).
+  look and the rest are bound; the inventory key feeds Hype's own open rule, which asks the session for the screen (4-334).
   `godot/tests/controls_rebind_probe.gd` rebinds through the menu, plays with the
   new keys, rebinds from the pause menu and checks the bindings after a restart.
 - [x] Writes at the source's points (play start, Resume Game, shutdown); F1, F5

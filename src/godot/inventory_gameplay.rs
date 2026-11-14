@@ -89,6 +89,13 @@ pub(super) fn export(
             .join(",");
         categories.push(format!("{}: [{slots}]", quoted(&key(&category.source)?)));
     }
+    let without_removal = value
+        .categories
+        .iter()
+        .filter(|category| !category.removal_searched)
+        .map(|category| Ok(quoted(&key(&category.source)?)))
+        .collect::<Result<Vec<_>>>()?
+        .join(",");
     let mut seen_ids = BTreeSet::new();
     let quantities = value
         .items
@@ -110,7 +117,7 @@ pub(super) fn export(
     };
     writeln!(
         text,
-        "\n[resource]\nresource_local_to_scene = true\nscript = ExtResource(\"inventory\")\nsource_initialized = true\ndefinitions = Array[Resource]([{definitions}])\nquantities = {{{quantities}}}\ncategories = {{{}}}\ngold_definition = SubResource(\"item{}\")\ngold_category = {}\ngold = {}\nselected_weapon = {}\nselected_object = {}\nselected_magic = {}",
+        "\n[resource]\nresource_local_to_scene = true\nscript = ExtResource(\"inventory\")\nsource_initialized = true\ndefinitions = Array[Resource]([{definitions}])\nquantities = {{{quantities}}}\ncategories = {{{}}}\ngold_definition = SubResource(\"item{}\")\ngold_category = {}\ngold = {}\nselected_weapon = {}\nselected_object = {}\nselected_magic = {}\ncategories_without_removal = PackedStringArray({without_removal})",
         categories.join(","),
         value.items.len(),
         quoted(&key(&value.gold_category)?),

@@ -219,6 +219,7 @@ fn exported_camera_uses_edited_horizontal_fov_and_source_view_axis() -> Result<(
         categories: vec![InventoryAdmission {
             source: identity(202),
             slots: vec![None],
+            removal_searched: true,
         }],
     };
     let selection = Selection::hype("manoir", "en")?;

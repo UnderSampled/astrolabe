@@ -14,6 +14,15 @@ var owns_pause: bool = false
 func _ready() -> void:
     process_mode = Node.PROCESS_MODE_ALWAYS
     layer = 20
+    # Without converted control bindings the script's inventory action still
+    # needs a key: the host's inventory_key stands for Inventory_Key.
+    var preferences := get_node_or_null("/root/UserSettings")
+    if preferences == null or preferences.call("get_control_bindings") == null:
+        if not InputMap.has_action(&"TestInventoryMode"): InputMap.add_action(&"TestInventoryMode")
+        if InputMap.action_get_events(&"TestInventoryMode").is_empty():
+            var event := InputEventKey.new()
+            event.physical_keycode = inventory_key
+            InputMap.action_add_event(&"TestInventoryMode", event)
 
 func source_display_pickup(item: int, milliseconds: int, from: float, to: float, x: int, y: int, width: int, height: int) -> bool:
     if pickup_artwork == null and ResourceLoader.exists(DEFAULT_PICKUP_ARTWORK):
@@ -45,7 +54,7 @@ func open_inventory() -> bool:
             view.queue_free()
             view = null
             return false
-        view.closed.connect(close_inventory)
+        view.closed.connect(_leave_inventory)
         view.item_requested.connect(_item_requested)
     view.reset_motion()
     if not view.bind_state(state): return false
@@ -64,6 +73,21 @@ func close_inventory() -> void:
         view.reset_motion()
         view.hide()
     get_tree().call_group(&"source_hud_screen", "set_inventory_open", false)
+    if owns_pause and is_inside_tree(): get_tree().paused = false
+    owns_pause = false
+
+## Leaving by input. The press that leaves went down while the screen was up,
+## so play resumes on the next frame, when that key is held and no longer a new
+## press for the scripts: Hype's open rule tests the same key.
+func _leave_inventory() -> void:
+    if not is_instance_valid(view) or not view.visible: return
+    view.reset_motion()
+    view.hide()
+    get_tree().call_group(&"source_hud_screen", "set_inventory_open", false)
+    var process_frame := Engine.get_process_frames()
+    var physics_frame := Engine.get_physics_frames()
+    while is_inside_tree() and (Engine.get_process_frames() == process_frame or Engine.get_physics_frames() == physics_frame):
+        await get_tree().process_frame
     if owns_pause and is_inside_tree(): get_tree().paused = false
     owns_pause = false
 
@@ -104,7 +128,7 @@ func _item_requested(item_id: int, kind: String) -> void:
         if not _use_consumable(item_id, kind):
             view.report("")
             return
-        view.inventory.call("remove_source", item_id, 1)
+        view.inventory.call("consume_one", item_id)
         view.report("")
         view.refresh()
     else:
@@ -145,8 +169,10 @@ func _input(event: InputEvent) -> void:
     # Tab is also Godot's focus-next key. Consume its non-echo press before GUI
     # focus navigation; release/echo events never toggle the modal a second time.
     get_viewport().set_input_as_handled()
-    if is_instance_valid(view) and view.visible: close_inventory()
-    else: open_inventory()
+    # Opening belongs to Hype's script: it tests its own guards on this key's
+    # action (still pressed for it; consuming the event only stops GUI focus)
+    # and then asks the session (source_request_inventory). The same key leaves.
+    if is_instance_valid(view) and view.visible: _leave_inventory()
 
 func _exit_tree() -> void:
     if owns_pause: get_tree().paused = false

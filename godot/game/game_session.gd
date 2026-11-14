@@ -188,6 +188,11 @@ func source_get_game_state() -> Variant:
         128: return 8
     return null
 
+## Proc_ActivateInventoryMotorMode requests the inventory screen (game event
+## 0x28); the source enters it after the current AI frame.
+func source_request_inventory() -> void:
+    inventory_host.call_deferred("open_inventory")
+
 ## The session panel is a developer aid; F1 shows it over the game.
 func _toggle_session_panel() -> void:
     $Hud/Panel.visible = not $Hud/Panel.visible

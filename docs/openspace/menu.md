@@ -162,9 +162,10 @@ between its press and hold bound according to its pressed state. A stick held
 still inside the band while a key press starts the action is only re-judged on
 its next motion event. Gamepad capture is checked with simulated joypad events
 through the `astrolabe_simulated_pad` Engine meta, because Godot cannot register
-a virtual pad; no physical pad was tested. The Inventory row feeds the authored
-inventory host, and `TestInventoryMode`/`InventoryExit` stay unbound (stand-in
-4-334). The Configure root's localized title tiles (`config_ta..td`) are drawn
+a virtual pad; no physical pad was tested. The Inventory row binds
+`TestInventoryMode`, which Hype's script tests before it calls
+`Proc_ActivateInventoryMotorMode`; `InventoryExit` stays unbound because the
+authored inventory host reads that binding itself to leave the screen. The Configure root's localized title tiles (`config_ta..td`) are drawn
 from its sprite list like the Controls title.
 
 The same dispatcher sends `Credits` to mode `0x16`; `FUN_00403fc0` enters credits

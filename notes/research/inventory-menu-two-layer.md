@@ -33,7 +33,7 @@ Abbreviations: `inv.rs` = src/openspace/level/inventory.rs, `invg.rs` = inventor
 | I6 | Item labels (52) and counters | [x] chain from gpt slot 18124, Fix.dlg block 10:1 first region; counter 00419ef0 hides negative counts and availability 1 [doc] | [x] localized labels shown; counter rule in `screen.gd` |
 | I7 | Per-item record gaps | [ ] 88-104 untouched bytes in each 10:0 record and 1,060 B at 0x22c4 (between inv.rs:254 and :331); likely description text, sound or sort order, unread | n/a |
 | I8 | Open and close: motor mode 0x28 to 0x29 and back | [x] `DAT_00754420` is the pending event/mode (writer 00404ac0, dispatcher 00403fc0 case 0x28: 0044e800, 004055a0, 004ed500(`DAT_007543dc`), 0041b3e0 marks six handles (+0x18=1, +0x10=-2) `DAT_0075436c..00754380`, 00419060 initial boxes and timer `DAT_00610760`, callbacks `PTR_FUN_005e434c`=0041aa00, `PTR_FUN_005e4350`=00403f20); exit 0041b3c0 requests 0x2a, which returns to 9 [read] | [ ] original: AI rule `TestInventoryMode` in F28 reflex rules (4 sites) calls 4-334 (005437e0 requests 0x28). Port: Tab in `inventory_host.gd:_input`, pauses the tree, gate `inventory_available()` = ready and not widescreen; 4-334 is a stand-in |
-| I9 | Entry guards before the screen opens | [x] Hype fields: `dsg_56==0`, `dsg_53==1`, `dsg_19==0`, `dsg_84==0`, life > 0, then `dsg_132=0`, `dsg_18=1` (F28:26985-27010 [gen]); else a refusal sound | [ ] port never evaluates them (`TestInventoryMode` is adopted with `KEY_NONE`, the AI rule cannot fire); Tab can open during other states |
+| I9 | Entry guards before the screen opens | [x] Hype fields: `dsg_56==0`, `dsg_53==1`, `dsg_19==0`, `dsg_84==0`, life > 0, then `dsg_132=0`, `dsg_18=1` (F28:26985-27010 [gen]); else a refusal sound | [x] Hype's rule runs on the bound key and calls 4-334 (2026-11-14, `godot/tests/inventory_ai_probe.gd` on the Manoir: no screen while the opening holds `dsg_56`, opens after it, the same key leaves, a new press reopens) |
 | I10 | Exit handoff to the AI | [x] reflex rule `dsg_18==1` (F28:26797-26960): re-reads life, unselects Object 44 in forbidden behaviors, restores HUD indicators from `dsg_59`/`dsg_10`, fades in | [ ] never runs in the port (`dsg_18` stays 0), so the HUD and Object 44 restore do not happen after the screen |
 | I11 | In-screen input and sounds | [ ] callback 0041aa00 is a `LAB_`, not a function in either export; key set, scroll sounds and `DAT_00610794/98` effects not read; refusal sound `*DAT_0061079c` in 0041d010 | [ ] port: arrows/Enter, Tab or Esc closes; no inventory sounds claimed |
 | I12 | Weapon selection | [x] 0041d570/0041dc80 family, selected byte +8 | [x] `change_weapon` with admission message (tools/routes/key_menu.json) |
@@ -45,8 +45,8 @@ Abbreviations: `inv.rs` = src/openspace/level/inventory.rs, `invg.rs` = inventor
 | I18 | HUD hidden while open | [x] 0041aa00 never calls 0040c1f0 [read in checklist] | [x] `set_inventory_open` hides HUD (take frame 284) |
 | I19 | Stone panel meters: sword gauge, gold, game timer, armor, ring | [x] drawn by 0041aa00 (0040c300, 0043a6a0, 0043ac60, 0043ab40) over rectangles from 00419060/0041c290 (`PresentationWire` 320-376); gold list element +10; clock `DAT_007474d8` | [ ] port draws the panel empty |
 | I20 | Armor on screen and HUD | [x] Rete `armor-catalog` `fix:/gameplay/armor` (armor.rs:181); geometry 0043aa70, 0043ab40 | [ ] piece choice uses Godot RNG (variants.md), repair touches only the active armor, port saves piece +0x24 |
-| I21 | Inventory-full flag | [x] byte at `*DAT_00610668` (GPT pointer read in 0041c290): set to 1 when no slot is free (0041c720:69, :79), cleared in 0041cb70:68/102; saved with the inventory | [ ] 1-118 is a stand-in (always false, F28 2 sites); Resource keeps no full flag |
-| I22 | Find and remove object | [x] 1-119 helper 0041d300 (walks `DAT_006107b4`, kind 0x13 = box group), 3-197 0041cb70 | [ ] 1-119 and 3-197 stand-ins (F535: Galarneau ad cheat; Brigand 599.gd); `inventory.gd` already has `quantity`/`remove_source` |
+| I21 | Inventory-full flag | [x] byte at `*DAT_00610668` (GPT pointer read in 0041c290): set to 1 when no slot is free (0041c720:69, :79), cleared in 0041cb70:68/102; saved with the inventory | [x] 1-118 reads `inventory.gd` `full`, set when an availability-1 item takes the last slot or finds none, cleared by removal and by using up an item (2026-11-14) |
+| I22 | Find and remove object | [x] 1-119 helper 0041d300 (walks `DAT_006107b4`, kind 0x13 = box group), 3-197 0041cb70 | [x] 1-119 `find_object` and 3-197 `remove_object` (slot emptied, gap closed, item deselected; the first plain top-level category is not searched, as in 0041cb70) (2026-11-14) |
 | I23 | Change weapon/magic by AI (3-202, 3-203, 3-204) | [x] 0041d570, 0041d660, 00539b60 cases | [ ] no typed arm in src/openspace/ai.rs (no manor site seen) |
 | I24 | Jewel state and stock list (4-419, 4-420) | [x] 0041de20, 0041de00 (recovered, rewritten) | [ ] 4-419 reaches `generic-4-419` (13 sites, 3 levels); 4-420 compiles as `SetStockCount` |
 | I25 | Pickup display (4-421 Inv_DisplayAnObject) | [x] eight operands to 0041df20 | [x] `Statement::DisplayPickup`, `pickup_feedback.gd`, `pickup_artwork.tres` |
@@ -57,7 +57,7 @@ Abbreviations: `inv.rs` = src/openspace/level/inventory.rs, `invg.rs` = inventor
 | # | Feature | Data layer | UI layer |
 | --- | --- | --- | --- |
 | G1 | Balance | [x] special resource root `DAT_006107bc` +8 -> +4 element (i16), definition kind null (invg.rs, `InventoryDefinition`); 0041d400 read, 0041d420 add (clamps to max, returns 0 when clamped), 0041d490 sub (fails when request > balance) | [x] `gold`, `add_gold`, `subtract_gold`, `gold_value` in `inventory.gd`; pickup of the gold category adds with signed-16 wrap; 3-198 compiled |
-| G2 | AI add and subtract (3-199, 3-200) | [x] both share 00539b60 (rewritten) | [ ] 3-199 stand-in (F535 `frik`; the random operand is dropped), 3-200 has no typed arm and no manor site |
+| G2 | AI add and subtract (3-199, 3-200) | [x] both share 00539b60 (rewritten) | [x] 3-199 `add_gold` and 3-200 `subtract_gold`, with the operand word passed unconverted (2026-11-14) |
 | G3 | HUD cash counter | [x] flag `DAT_0060f5cc` (4-428, no panel refresh); draw 0040c950 slot 5 row 23, `gold_icone_nz.tga`, Rete `hud-presentation` `fix:/hud/en`; manor save has no item-0 quantity | [ ] counter uses the item-0 quantity; original-save currency restore not established [doc ui.md] |
 | G4 | Gold on the inventory panel | [x] same list element, printed through 00419610 in InventoryFont | [ ] not drawn (I19) |
 
@@ -132,7 +132,7 @@ Abbreviations: `inv.rs` = src/openspace/level/inventory.rs, `invg.rs` = inventor
 | --- | --- | --- | --- |
 | C1 | Rebinding page | [x] Controls root in Fix 18:0 and entry actions in Fix 7:0 (`controls()` in menu.rs; [research](controls-menu-original.md)); user bindings in `user://hype-settings.cfg`, not the scrambled `Default.cfg` | [x] `game/controls_menu.gd` on the converted page; matched against the original (checklist) |
 | C2 | Default key table | [x] read from Fix 7:0; Up_Key is 0xc8 | [x] source defaults for every options entry, including shield P, scroll Delete, side steps A/S, map End |
-| C3 | Remaining actions rebindable | [x] the page lists 15 keyboard and 9 pad entries; Save, Load, Map, Shield, AlwaysRun, Lateral, SkipCinema and the 1/2/3 shortcuts have no row (file only) | [x] all composed into their script actions; TestInventoryMode stays with the inventory host (4-334) |
+| C3 | Remaining actions rebindable | [x] the page lists 15 keyboard and 9 pad entries; Save, Load, Map, Shield, AlwaysRun, Lateral, SkipCinema and the 1/2/3 shortcuts have no row (file only) | [x] all composed into their script actions; TestInventoryMode is bound for Hype's own open rule (2026-11-14) |
 | C4 | Reserved keys | [x] nameless keys (Esc, PrintScreen, Scroll, Pause, NumLock) cannot be bound | [x] those plus F1, F5 and R (port session keys) |
 | C5 | Entry-action reset on mode change | [x] 0040e550 marks nine handles (`DAT_00754340..` incl. back `DAT_00754354`) at every menu entry | [ ] port releases all `Button_*` on `leave_session` only |
 
@@ -157,8 +157,8 @@ exists, they are not unconditional). DSG[7] = reveal flag, DSG[8] = lever flag. 
 | CH10 | `tunnel` CameraFocal | [x] toggles Hype `dsg_12`, `source_change_focal(0, 2.5)` / reset | [x] working code, needs a SourceCamera focal preset |
 | CH11 | `youngelf`, `oldelf`, `grolot` | [x] add pickup actors `/39`, `/38`; seven `iDummy_CheatInv_*` objects (`/39 /38 /37 /40 /42 /41 /36`) | [x] `source_inventory_add_object` |
 | CH12 | `thereyougo` ToutesMagies | [x] adds 12 magic pickups (`/77..88`), removes all points, max 250, refills | [x] working code |
-| CH13 | `pouletfrit` (Galarneau ad, object `/107`) | [x] add or remove branch on 1-119 | [ ] stand-ins 1-119 (not carried) and 3-197 (nothing removed): always adds, never removes |
-| CH14 | `frik` Plastycks | [x] `Func_Inv_AddGold(random 0..100)` | [ ] stand-in 3-199, the random operand is dropped, no gold |
+| CH13 | `pouletfrit` (Galarneau ad, object `/107`) | [x] add or remove branch on 1-119 | [x] compiled with 1-119 and 3-197 typed (2026-11-14); not played |
+| CH14 | `frik` Plastycks | [x] `Func_Inv_AddGold(random 0..100)` | [x] compiled with 3-199 typed (2026-11-14); not played |
 | CH15 | `oint` TakePosResetMap and `revient` ResetMapButNotHype | [x] `level:/ai/models/195` on `iDummy_SaveTesteurs`: copy ~160 Hype fields, position (`dsg_9`), facing (`dsg_10`); restore, then the player-death call | [x] compiled (~150 guard lines per block); death through `source_player_is_dead` |
 | CH16 | Left Shift + Left Ctrl + MagicScroll bulk quest flags | [x] same model 195, lines 2706-3774, sets ~150 Hype fields to 1 | [x] compiled; `Button_MagicScroll` unbound |
 | CH17 | `ite00..26`, `gl000..176`, `epok*`, `supered`, `allpowers`, `p0..p6`, `joyo*`, `nrg*` | [ ] bindings only, no manor AI reference [doc cheat-codes.md] | n/a |
@@ -172,8 +172,10 @@ Order: what blocks or visibly changes play on the Manoir to Brigand path first, 
    `dsg_18`/`dsg_77` restore rules never run, so the HUD indicators, Object 44 rule and fade after the screen
    differ from the original on every Tab. Bind `TestInventoryMode` and `Button_ActivateMap`, let 4-334 and 4-374 open
    the host, and run the exit rules. Size S. Evidence complete in this note.
-2. **Retire 1-118, 1-119, 3-197, 3-199 (I21, I22, G2).** `inventory.gd` already has the methods; 1-118 needs a full flag
-   set at admission failure and cleared on removal (0041c720, 0041cb70). F28 reaches 1-118 on both pickup branches. Size S.
+   Inventory half done 2026-11-14: Hype's rule opens the screen through 4-334 and the guards hold. The map half
+   (4-374) is still a stand-in, and what the `dsg_18`/`dsg_77` rules do after the screen closes is not yet checked.
+2. **Retire 1-118, 1-119, 3-197, 3-199 (I21, I22, G2).** Done 2026-11-14, with 3-200. The inventory screen's consumable
+   use now follows 0041d930 as well: the last one leaves its slot.
 3. **Bind the keys Hype's script adopts unbound (C2).** Done 2026-11-04 through the Controls page bindings (C1 to C3); TestInventoryMode and Button_ActivateMap now wait only on item 1.
    Size S.
 4. **Save lectern as a motor mode (S4-S7).** Replace the instant save by the pushed menu page (`DAT_00752418`), its back path
@@ -188,7 +190,7 @@ Order: what blocks or visibly changes play on the Manoir to Brigand path first, 
 
 ## Evidence
 
-Method: tables above come from `target/release/astrolabe inspect` on `/home/stephen/.hermes/cache/scratch/rete-menu`, `rete-pause-menu`,
+Method: tables above come from `target/release/astrolabe inspect` on `~/.hermes/cache/scratch/rete-menu`, `rete-pause-menu`,
 `rete-inventory` (kinds `menu-presentation`, `inventory-presentation`), the `rete-manoir/fix/{inventory,hud,gameplay}` files (kinds
 `inventory-catalog`, `hud-presentation`, `armor-catalog`), grep of the generated GDScript, and the recovered decomp bodies below.
 

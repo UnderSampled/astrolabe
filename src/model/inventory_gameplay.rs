@@ -54,6 +54,14 @@ pub struct InventoryAdmission {
     pub source: SourceObjectIdentity,
     /// Header/artwork children are excluded. Empty positions remain useful slots.
     pub slots: Vec<Option<SourceObjectIdentity>>,
+    /// Whether Func_Inv_RemoveObject searches these slots. 0041cb70 walks the
+    /// top-level categories and skips the first one unless it is a box of
+    /// groups (its second child has kind 0x13).
+    #[serde(default = "removal_searched")]
+    pub removal_searched: bool,
+}
+fn removal_searched() -> bool {
+    true
 }
 impl Content for InventoryCatalog {
     const KIND: &'static str = "inventory-catalog";

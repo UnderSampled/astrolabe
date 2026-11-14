@@ -17,6 +17,13 @@ const SNAPSHOT = preload("res://addons/astrolabe/character/snapshot_values.gd")
 @export var gold: int = 0
 @export var selected_object: int = -1
 @export var selected_magic: int = -1
+## The byte behind Cond_Inv_InventoryIsFull (0041d3f0). Adding an
+## availability-1 item sets it when no slot is free or the last slot is taken
+## (0041c720); removing or using up an item clears it (0041cb70, 0041d930).
+@export var full: bool = false
+## Categories Func_Inv_RemoveObject never searches: 0041cb70 skips the first
+## top-level category unless it is a box of groups.
+@export var categories_without_removal: PackedStringArray = PackedStringArray()
 @export var source_initialized: bool = false
 @export var admission_known: bool = true
 ## Ownership retained only for sparse legacy saves whose admission is unknown.
@@ -27,7 +34,7 @@ var admission_failure: String = ""
 func clone_for_scene() -> Resource:
     var cloned := get_script().new() as Resource
     cloned.resource_local_to_scene = true
-    for field in ["gold_definition", "gold_category", "gold", "selected_weapon", "selected_object", "selected_magic", "source_initialized", "admission_known", "admission_failure"]:
+    for field in ["gold_definition", "gold_category", "gold", "selected_weapon", "selected_object", "selected_magic", "source_initialized", "admission_known", "admission_failure", "full", "categories_without_removal"]:
         cloned.set(field, get(field))
     var owned: Array[Resource] = []
     for value in definitions:
@@ -218,8 +225,12 @@ func add_object(stock: Resource) -> int:
     # effects and no replacement-list traversal (41c7ea..41c84c).
     if value.availability == 1:
         var free := slots.find(-1)
-        if free < 0: return 0
+        if free < 0:
+            full = true
+            return 0
         slots[free] = incoming
+        # 41c82f: the slot just taken was the category's last child.
+        if free == slots.size() - 1: full = true
         _changed()
         return value.item_id
     for slot in slots.size():
@@ -349,10 +360,15 @@ func capture_snapshot() -> Dictionary:
         "member_states": members, "capacities": capacities, "quantities": amounts, "categories": categories.duplicate(true),
         "gold": gold, "gold_source": gold_source, "gold_category": gold_category, "selected_weapon": selected_weapon, "selected_object": selected_object,
         "selected_magic": selected_magic, "source_initialized": source_initialized,
-        "admission_known": admission_known, "admission_failure": admission_failure, "legacy_owned_ids": legacy_owned_ids.duplicate()}
+        "admission_known": admission_known, "admission_failure": admission_failure, "legacy_owned_ids": legacy_owned_ids.duplicate(), "full": full}
 
 static func validate_snapshot_shape(value: Variant) -> String:
-    if not SNAPSHOT.keys(value, ["version", "catalog", "catalogue", "member_states", "capacities", "quantities", "categories", "gold", "gold_source", "gold_category", "selected_weapon", "selected_object", "selected_magic", "source_initialized", "admission_known", "admission_failure", "legacy_owned_ids"]):
+    var fields := ["version", "catalog", "catalogue", "member_states", "capacities", "quantities", "categories", "gold", "gold_source", "gold_category", "selected_weapon", "selected_object", "selected_magic", "source_initialized", "admission_known", "admission_failure", "legacy_owned_ids"]
+    # Snapshots written before the full flag existed lack it and read as false.
+    if value is Dictionary and value.has("full"):
+        if not value["full"] is bool: return "Inventory snapshot full flag is malformed."
+        fields.append("full")
+    if not SNAPSHOT.keys(value, fields):
         return "Inventory snapshot has unsupported fields."
     if not SNAPSHOT.integer(value["version"], 2, 2) or value["catalog"] != "fix:/inventory/gameplay":
         return "Inventory snapshot version or catalogue is unsupported."
@@ -466,6 +482,7 @@ func apply_snapshot(value: Dictionary) -> String:
     categories = restored_categories
     for field in ["gold", "selected_weapon", "selected_object", "selected_magic"]: set(field, int(value[field]))
     admission_known = bool(value["admission_known"])
+    full = bool(value.get("full", false))
     legacy_owned_ids.clear()
     for item in value["legacy_owned_ids"]: legacy_owned_ids.append(int(item))
     admission_failure = str(value["admission_failure"])
@@ -493,22 +510,104 @@ func gold_value() -> int:
     last_failure = ""
     return gold if _gold_ready() else 0
 
-func add_gold(value: int) -> int:
+func add_gold(value: Variant) -> int:
     last_failure = ""
     if not _gold_ready(): return 0
+    var word: Variant = _word(value)
+    if word == null: return _failure("Gold requires an integer or real amount payload.")
     var definition := gold_definition as DEFINITION_SCRIPT
-    var amount := _signed16(gold + _signed32(value))
+    var amount := _signed16(gold + int(word))
     var clamped := amount > definition.maximum
     gold = definition.maximum if clamped else amount
     return 0 if clamped else 1
 
-func subtract_gold(value: int) -> int:
+func subtract_gold(value: Variant) -> int:
     last_failure = ""
     if not _gold_ready(): return 0
-    var amount := _signed32(value)
+    var word: Variant = _word(value)
+    if word == null: return _failure("Gold requires an integer or real amount payload.")
+    var amount := int(word)
     if gold < amount: return 0
     gold = _signed16(gold - amount)
     return 1
+
+## The AI inventory handlers (00539b60, 00535390) pass the evaluated word as it
+## is: a real operand's bits, not its rounded value.
+static func _word(value: Variant) -> Variant:
+    if typeof(value) == TYPE_FLOAT:
+        var payload := PackedByteArray()
+        payload.resize(4)
+        payload.encode_float(0, float(value))
+        return payload.decode_s32(0)
+    if typeof(value) in [TYPE_INT, TYPE_BOOL]: return _signed32(int(value))
+    return null
+
+func full_value() -> int:
+    last_failure = ""
+    if not source_initialized: return _failure("Inventory catalogue is unavailable for the full flag.")
+    return 1 if full else 0
+
+## Cond_Inv_FindObject (0041d300): some admitted slot holds an item with this
+## info id. Each category is searched up to its first vacant slot.
+func find_object(value: Variant) -> int:
+    last_failure = ""
+    if not source_initialized: return _failure("Inventory admission is unavailable for the object search.")
+    if not admission_known: return _failure(admission_failure)
+    var item: Variant = _word(value)
+    if item == null: return _failure("Object search requires an integer or real item payload.")
+    return 1 if _admitted_definition(int(item)) != null else 0
+
+func _vacate(slots: Array, slot: int) -> void:
+    # The source empties the slot and moves each following occupied slot down.
+    slots[slot] = -1
+    while slot + 1 < slots.size() and int(slots[slot + 1]) != -1:
+        slots[slot] = slots[slot + 1]
+        slots[slot + 1] = -1
+        slot += 1
+
+## Func_Inv_RemoveObject (0041cb70): the first admitted slot holding this info id
+## is emptied and the gap closed; the item is deselected and keeps its quantity.
+## Returns 1 when a slot was removed.
+func remove_object(value: Variant) -> int:
+    last_failure = ""
+    if not source_initialized: return _failure("Inventory admission is unavailable for removal.")
+    if not admission_known: return _failure(admission_failure)
+    var item: Variant = _word(value)
+    if item == null: return _failure("Object removal requires an integer or real item payload.")
+    for category in categories:
+        if categories_without_removal.has(category): continue
+        var slots: Array = categories[category]
+        for slot in slots.size():
+            if int(slots[slot]) == -1: break
+            var member := _member(int(slots[slot]))
+            if member == null or member.item_id != int(item): continue
+            member.selected = false
+            _vacate(slots, slot)
+            if member.availability != 0: full = false
+            _changed()
+            return 1
+    return 0
+
+## The confirm handler's consumable tail (0041d010, as 0041d930): one is taken
+## off the count, and the last one leaves its slot and clears the full flag.
+func consume_one(item: int) -> int:
+    last_failure = ""
+    if not source_initialized: return _failure("Inventory admission is unavailable for item use.")
+    for category in categories:
+        var slots: Array = categories[category]
+        for slot in slots.size():
+            if int(slots[slot]) == -1: break
+            var member := _member(int(slots[slot]))
+            if member == null or member.item_id != item or member.availability == 0: continue
+            if member.quantity != 1:
+                member.quantity = _signed16(member.quantity - 1)
+            else:
+                full = false
+                _vacate(slots, slot)
+                member.quantity = 0
+            _changed()
+            return 1
+    return 0
 
 func selected_weapon_value() -> int:
     last_failure = ""

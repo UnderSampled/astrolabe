@@ -22,10 +22,10 @@ const LIGHT_SETTINGS_GROUP := &"astrolabe_settings_lights"
 const CAMERA_SETTINGS_GROUP := &"astrolabe_settings_cameras"
 ## Generated from the original input module; absent until the menu is converted.
 const CONTROL_BINDINGS := "res://generated/hype/shared/menu/controls/en/bindings.tres"
-## Stand-in 4-334: the authored inventory host owns the inventory screen, so
-## the script's inventory-mode actions stay unbound and the host reads the
-## Inventory_Key/Inventory_Pad bindings itself.
-const HOST_OWNED_ACTIONS := ["TestInventoryMode", "InventoryExit"]
+## Hype's script opens the inventory itself (TestInventoryMode, then
+## Proc_ActivateInventoryMotorMode). Leaving the screen is the screen's own
+## input in the source, so the host reads that binding itself.
+const HOST_OWNED_ACTIONS := ["InventoryExit"]
 ## Source joystick axes 0 (X) and 1 (Y) are the left stick; Hype reads no others.
 const JOY_AXES := {0: JOY_AXIS_LEFT_X, 1: JOY_AXIS_LEFT_Y}
 ## While aiming, the crossbow camera actions take these inputs instead.

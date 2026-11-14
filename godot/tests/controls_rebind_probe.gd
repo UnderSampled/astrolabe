@@ -226,7 +226,7 @@ func run() -> void:
 		await hold(KEY_F5, 0.3)
 		await play(0.5)
 		check("bound_f5_does_not_save", not FileAccess.file_exists("user://manoir-save.cfg") and alive(), FileAccess.file_exists("user://manoir-save.cfg"))
-		check("script_actions_follow_bindings", action_keys("Button_Up") == ["W"] and action_keys("BT_Camera_Look").has("V") and action_keys("Button_Shield") == ["P"] and action_keys("Button_SSLeft") == ["A"] and action_keys("Button_MagicScroll") == ["Delete"] and action_keys("Button_ActivateMap") == ["End"] and action_keys("TestInventoryMode").is_empty(), {"up": action_keys("Button_Up"), "look": action_keys("BT_Camera_Look"), "shield": action_keys("Button_Shield"), "map": action_keys("Button_ActivateMap"), "inventory_test": action_keys("TestInventoryMode")})
+		check("script_actions_follow_bindings", action_keys("Button_Up") == ["W"] and action_keys("BT_Camera_Look").has("V") and action_keys("Button_Shield") == ["P"] and action_keys("Button_SSLeft") == ["A"] and action_keys("Button_MagicScroll") == ["Delete"] and action_keys("Button_ActivateMap") == ["End"] and action_keys("TestInventoryMode") == ["Ctrl"], {"up": action_keys("Button_Up"), "look": action_keys("BT_Camera_Look"), "shield": action_keys("Button_Shield"), "map": action_keys("Button_ActivateMap"), "inventory_test": action_keys("TestInventoryMode")})
 		var walked := await walk_distance(KEY_W, 1.5)
 		check("w_walks_forward", walked > 1.0 and alive(), walked)
 		var arrow := await walk_distance(KEY_UP, 1.0)

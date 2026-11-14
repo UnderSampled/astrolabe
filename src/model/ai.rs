@@ -668,6 +668,9 @@ pub enum Statement {
         camera_entry: String,
     },
     ToggleWideScreen,
+    /// Proc_ActivateInventoryMotorMode (334, 005437e0): requests game event
+    /// 0x28, the inventory screen, and returns without waiting for it.
+    ActivateInventoryMotorMode,
     PositionDialog {
         x: Expression,
         y: Expression,
@@ -1152,6 +1155,17 @@ pub enum Expression {
     InventorySelectObject(Box<Expression>),
     InventoryAddObject(Box<Expression>),
     InventoryQuantity(Box<Expression>),
+    /// Cond_Inv_InventoryIsFull (118, 00535390 -> 0041d3f0): the byte the
+    /// add, remove and use routines keep (set by 0041c720 when an
+    /// availability-1 item finds no free slot or takes the last one).
+    InventoryIsFull,
+    /// One-operand inventory calls that take the evaluated word unconverted:
+    /// Cond_Inv_FindObject (119) and Func_Inv_RemoveObject, AddGold, SubGold
+    /// (197, 199, 200; table handler 00539b60).
+    InventoryItemCall {
+        call: InventoryItemCall,
+        item: Box<Expression>,
+    },
     InventoryRemove {
         item: Box<Expression>,
         count: Box<Expression>,
@@ -1200,6 +1214,29 @@ pub enum Expression {
     And(Box<Expression>, Box<Expression>),
     Or(Box<Expression>, Box<Expression>),
     Not(Box<Expression>),
+}
+/// The callee of a one-operand inventory call.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum InventoryItemCall {
+    /// 0041d300: an admitted slot holds an item with this info id.
+    FindObject,
+    /// 0041cb70: empty that slot, close the gap, deselect the item.
+    RemoveObject,
+    /// 0041d420: add to the special resource, capped at its maximum.
+    AddGold,
+    /// 0041d490: subtract when the amount is covered.
+    SubGold,
+}
+impl InventoryItemCall {
+    /// (category, table row) of the AI entry.
+    pub fn entry(self) -> (u8, u32) {
+        match self {
+            Self::FindObject => (1, 119),
+            Self::RemoveObject => (3, 197),
+            Self::AddGold => (3, 199),
+            Self::SubGold => (3, 200),
+        }
+    }
 }
 /// Source-local axes of an actor-to-actor distance. Source Z is up.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -2208,6 +2245,7 @@ impl Script {
                 | Expression::ActorHitPoints(value)
                 | Expression::InventoryMaximum(value)
                 | Expression::InventorySelectObject(value)
+                | Expression::InventoryItemCall { item: value, .. }
                 | Expression::Sine(value)
                 | Expression::Cosine(value)
                 | Expression::ActorLocalSourceXYDistance(value)

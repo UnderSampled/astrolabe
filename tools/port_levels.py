@@ -60,6 +60,7 @@ def main():
     parser.add_argument('--out', type=Path, default=root/'output/levels')
     parser.add_argument('--ui', action='store_true', help='also regenerate menu, inventory and pause-menu')
     parser.add_argument('--godot', default='godot')
+    parser.add_argument('--binary-commit', help='commit the release binary was built from, when the tree has changed since')
     arguments = parser.parse_args()
     binary = root/'target/release/astrolabe'
     if not binary.is_file():
@@ -91,7 +92,7 @@ def main():
     # results.tsv only names one binary when every row really came from it.
     record = arguments.out/'generation.json'
     generation = json.loads(record.read_text()) if record.is_file() else {}
-    binary_name = commit + ('-dirty' if dirty else '')
+    binary_name = arguments.binary_commit or commit + ('-dirty' if dirty else '')
     for name, code, seconds in results:
         generation[name] = {'commit': binary_name, 'exit': code, 'seconds': seconds}
     record.write_text(json.dumps(generation, indent=1, sort_keys=True) + '\n')

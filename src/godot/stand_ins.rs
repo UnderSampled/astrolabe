@@ -33,30 +33,10 @@ const KEEP_CAMERA: &str = "keep the native follow camera's current tuning";
 
 pub(super) const STAND_INS: &[StandIn] = &[
     entry(
-        "1-118",
-        "Cond_Inv_InventoryIsFull",
-        "false",
-        "the inventory always has room",
-    ),
-    entry(
-        "1-119",
-        "Cond_Inv_FindObject",
-        "false",
-        "the object is not carried",
-    ),
-    entry("3-197", "Func_Inv_RemoveObject", "0", "nothing is removed"),
-    entry("3-199", "Func_Inv_AddGold", "0", "no gold is added"),
-    entry(
         "4-438",
         "Magic_SelectNextSpellType",
         "",
         "the selected spell stays selected",
-    ),
-    entry(
-        "4-334",
-        "Proc_ActivateInventoryMotorMode",
-        "",
-        "the authored Tab host owns the inventory screen",
     ),
     entry(
         "4-374",

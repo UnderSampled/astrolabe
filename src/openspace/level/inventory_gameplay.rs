@@ -235,7 +235,7 @@ pub fn import(game: &Path, selection: &Selection) -> Result<InventoryCatalog> {
     gold.replacements = replacements(&s, special[0], &replacement_items)
         .context("import special inventory resource replacements")?;
     let mut categories = Vec::new();
-    for category in children(&s, root(18156)?)? {
+    for (top_level, category) in children(&s, root(18156)?)?.into_iter().enumerate() {
         ensure!(
             u32_at(s.bytes(category, 4)?, 0)? == 19,
             "inventory category is not a box"
@@ -249,10 +249,10 @@ pub fn import(game: &Path, selection: &Selection) -> Result<InventoryCatalog> {
             == Some(19);
         if nested {
             for group in children.into_iter().skip(1) {
-                admission(&s, group, &identities, &mut categories)?;
+                admission(&s, group, &identities, true, &mut categories)?;
             }
         } else {
-            admission(&s, category, &identities, &mut categories)?;
+            admission(&s, category, &identities, top_level > 0, &mut categories)?;
         }
     }
     let value = InventoryCatalog {
@@ -269,6 +269,7 @@ fn admission(
     s: &SourceSession,
     category: Address,
     ids: &BTreeMap<Address, crate::model::ai::SourceObjectIdentity>,
+    removal_searched: bool,
     out: &mut Vec<InventoryAdmission>,
 ) -> Result<()> {
     let mut slots = Vec::new();
@@ -286,6 +287,7 @@ fn admission(
     out.push(InventoryAdmission {
         source: s.source_identity(category)?,
         slots,
+        removal_searched,
     });
     Ok(())
 }

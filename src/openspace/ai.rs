@@ -1041,6 +1041,7 @@ impl Parser<'_> {
                     }
                 }
                 (4, 323) => Statement::ToggleWideScreen,
+                (4, 334) => Statement::ActivateInventoryMotorMode,
                 (4, 402 | 403) => Statement::SwitchMicrophone {
                     actor: self.expression(indent + 1)?,
                     evaluated_second: if id == 403 { Some(self.expression(indent + 1)?) } else { None },
@@ -2111,6 +2112,16 @@ impl Parser<'_> {
                 threshold: Box::new(self.expression(indent + 1)?),
             },
             (3, 198) => Expression::InventoryGold,
+            (1, 118) => Expression::InventoryIsFull,
+            (1, 119) | (3, 197 | 199 | 200) => Expression::InventoryItemCall {
+                call: match (kind, id) {
+                    (1, _) => InventoryItemCall::FindObject,
+                    (_, 197) => InventoryItemCall::RemoveObject,
+                    (_, 199) => InventoryItemCall::AddGold,
+                    _ => InventoryItemCall::SubGold,
+                },
+                item: Box::new(self.expression(indent + 1)?),
+            },
             (3, 210) => Expression::InventoryMaximum(Box::new(self.expression(indent + 1)?)),
             (3, 23) => Expression::Sine(Box::new(self.expression(indent + 1)?)),
             (3, 24) => Expression::Cosine(Box::new(self.expression(indent + 1)?)),
@@ -2956,6 +2967,7 @@ impl Writer<'_> {
                     }
                 }
                 Statement::ToggleWideScreen => self.node(4, 323, indent),
+                Statement::ActivateInventoryMotorMode => self.node(4, 334, indent),
                 Statement::SetGameState(state) => {
                     self.node(4, 312, indent);
                     self.expression(state, indent + 1)?;
@@ -3583,6 +3595,12 @@ impl Writer<'_> {
                 self.expression(target, indent + 2)?;
             }
             Expression::InventoryGold => self.node(3, 198, indent),
+            Expression::InventoryIsFull => self.node(1, 118, indent),
+            Expression::InventoryItemCall { call, item } => {
+                let (category, row) = call.entry();
+                self.node(category, row, indent);
+                self.expression(item, indent + 1)?;
+            }
             Expression::ActorRelativeZ { receiver, target } => {
                 if *receiver != ActorTarget::Keyword(ActorKeyword::SelfActor) {
                     self.node(2, 24, indent);
@@ -4967,6 +4985,68 @@ mod partial_tests {
             );
             assert_eq!(codec.write(&script)?, bytes);
         }
+        Ok(())
+    }
+
+    #[test]
+    fn inventory_full_find_remove_and_gold_reconstruct() -> Result<()> {
+        // if Cond_Inv_InventoryIsFull: dsg 0 = Func_Inv_RemoveObject(21)
+        // if Cond_Inv_FindObject(21): dsg 0 = Func_Inv_AddGold(5)
+        // dsg 0 = Func_Inv_SubGold(5); Proc_ActivateInventoryMotorMode
+        let (codec, bytes) = partial(&[
+            (0, 0, 1),
+            (1, 118, 2),
+            (0, 1, 1),
+            (2, 11, 2),
+            (11, 0, 3),
+            (3, 197, 3),
+            (12, 21, 4),
+            (0, 0, 1),
+            (1, 119, 2),
+            (12, 21, 3),
+            (0, 1, 1),
+            (2, 11, 2),
+            (11, 0, 3),
+            (3, 199, 3),
+            (12, 5, 4),
+            (2, 11, 1),
+            (11, 0, 2),
+            (3, 200, 2),
+            (12, 5, 3),
+            (4, 334, 1),
+            (8, 0, 0),
+        ]);
+        let script = codec.read(&bytes)?;
+        assert!(script.unsupported_fragments().is_empty());
+        let Statement::If { condition, .. } = &script.statements[0] else {
+            panic!("lost branch")
+        };
+        assert!(matches!(condition, Expression::InventoryIsFull));
+        let Statement::If { condition, .. } = &script.statements[1] else {
+            panic!("lost branch")
+        };
+        assert!(matches!(
+            condition,
+            Expression::InventoryItemCall {
+                call: InventoryItemCall::FindObject,
+                ..
+            }
+        ));
+        assert!(matches!(
+            &script.statements[2],
+            Statement::Assign {
+                value: Expression::InventoryItemCall {
+                    call: InventoryItemCall::SubGold,
+                    ..
+                },
+                ..
+            }
+        ));
+        assert!(matches!(
+            script.statements[3],
+            Statement::ActivateInventoryMotorMode
+        ));
+        assert_eq!(codec.write(&script)?, bytes);
         Ok(())
     }
 
