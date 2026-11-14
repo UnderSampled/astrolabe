@@ -2,7 +2,7 @@
 use super::engine::{normalize_native, resource_uid};
 use super::{Manifest, quoted, run_godot};
 use crate::{
-    files::write_atomic,
+    files::write_replace,
     model::{AssetPath, Selection},
 };
 use anyhow::{Context, Result, ensure};
@@ -104,7 +104,7 @@ impl Project {
     }
     pub(super) fn write(&mut self, path: String, bytes: &[u8]) -> Result<()> {
         self.reserve(&path)?;
-        write_atomic(&self.stage.path().join(path), bytes)
+        write_replace(&self.stage.path().join(path), bytes)
     }
     /// Private input for conversion-time builders, never a published asset.
     pub(super) fn write_build_input(&self, path: &str, bytes: &[u8]) -> Result<()> {
@@ -117,7 +117,7 @@ impl Project {
         );
         let full = self.stage.path().join(path);
         fs::create_dir_all(full.parent().expect("build input has a parent"))?;
-        write_atomic(&full, bytes)
+        write_replace(&full, bytes)
     }
     pub fn diagnostic(&mut self, note: impl Into<String>) {
         self.diagnostics.push(note.into());
@@ -226,7 +226,7 @@ environment = SubResource("environment")
 
         fs::create_dir_all(self.stage.path().join(self.level_path("")))?;
         // The editor resolves main_scene during its first import, before native meshes exist.
-        write_atomic(
+        write_replace(
             &self.stage.path().join(self.level_path("preview.tscn")),
             b"[gd_scene format=3]\n\n[node name=\"Loading\" type=\"Node3D\"]\n",
         )?;
@@ -263,7 +263,7 @@ environment = SubResource("environment")
             quoted(&format!("res://{}", self.level_path("validation.json")))
         ));
         self.builder.push_str(&self.builder_functions);
-        write_atomic(&self.stage.path().join("build.gd"), self.builder.as_bytes())?;
+        write_replace(&self.stage.path().join("build.gd"), self.builder.as_bytes())?;
         // Script identity belongs to the exporter, not a random import cache.
         let scripts = self
             .generated
@@ -282,7 +282,7 @@ environment = SubResource("environment")
             // emitted font bodies here; ordinary import/build validates the full
             // builder and native resources under their own conversion budgets.
             let preflight = tempfile::tempdir()?;
-            write_atomic(
+            write_replace(
                 &preflight.path().join("project.godot"),
                 b"config_version=5\n",
             )?;
@@ -290,7 +290,7 @@ environment = SubResource("environment")
             for (index, body) in self.dialogue_font_checks.iter().enumerate() {
                 writeln!(script, "\nfunc check_font_{index}():\n{body}")?;
             }
-            write_atomic(&preflight.path().join("font-check.gd"), script.as_bytes())?;
+            write_replace(&preflight.path().join("font-check.gd"), script.as_bytes())?;
             let log = preflight.path().join("font-parser.log");
             run_godot(
                 godot,
@@ -376,7 +376,7 @@ environment = SubResource("environment")
                 let full = self.stage.path().join(path);
                 let text = fs::read_to_string(&full)?;
                 let normalized = normalize_native(path, &text)?;
-                write_atomic(&full, normalized.as_bytes())?;
+                write_replace(&full, normalized.as_bytes())?;
             }
         }
         let media = self
@@ -408,6 +408,9 @@ environment = SubResource("environment")
             &["--headless", "--import"],
             import_timeout,
         )?;
+        // Several conversions may stage at once; only one publishes and
+        // imports into the destination at a time.
+        let _publishing = publication_lock(&self.output)?;
         let manifest = super::publication::publish(
             self.stage.path(),
             &self.output,
@@ -418,12 +421,16 @@ environment = SubResource("environment")
         )?;
         // Import caches are derived in the destination, not copied from a temporary path.
         // This makes the fresh project immediately runnable with `godot --path`.
-        run_godot(
-            godot,
-            &self.output,
-            &["--headless", "--import"],
-            import_timeout,
-        )?;
+        // A batch of conversions sets ASTROLABE_DEFER_IMPORT=1 and imports once
+        // after its last publication (tools/port_levels.py).
+        if std::env::var_os("ASTROLABE_DEFER_IMPORT").is_none_or(|value| value != "1") {
+            run_godot(
+                godot,
+                &self.output,
+                &["--headless", "--import"],
+                import_deadline(manifest.files.len()),
+            )?;
+        }
         Ok(manifest)
     }
 }
@@ -435,6 +442,22 @@ environment = SubResource("environment")
 /// excluded through .gdignore rather than buying time for unused imports.
 pub(super) fn import_deadline(file_count: usize) -> Duration {
     Duration::from_secs(file_count.div_ceil(2_000).clamp(1, 10) as u64 * 60)
+}
+
+/// Exclusive advisory lock held while one conversion publishes into `output`
+/// and refreshes its import cache. It is released when the file closes.
+fn publication_lock(output: &Path) -> Result<fs::File> {
+    let path = output.join("generated/astrolabe-publish.lock");
+    fs::create_dir_all(path.parent().expect("lock has a parent"))?;
+    let file = fs::OpenOptions::new()
+        .create(true)
+        .truncate(false)
+        .write(true)
+        .open(&path)
+        .with_context(|| format!("open publication lock {}", path.display()))?;
+    file.lock()
+        .with_context(|| format!("wait for publication lock {}", path.display()))?;
+    Ok(file)
 }
 
 /// Prepare application scopes away from the consumer until all have succeeded.
@@ -461,6 +484,7 @@ pub fn publish_prepared(stage: &Path, output: &Path, godot: &str) -> Result<Mani
         );
     }
     let import_timeout = import_deadline(prepared.files.len());
+    let _publishing = publication_lock(output)?;
     let manifest = super::publication::publish_scopes(
         stage,
         output,

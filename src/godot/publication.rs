@@ -1,6 +1,6 @@
 //! Publish selected content closures while preserving authored and edited files.
 use super::{Manifest, digest};
-use crate::files::write_atomic;
+use crate::files::{write_atomic, write_replace};
 use anyhow::{Context, Result, ensure};
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -129,7 +129,7 @@ pub(super) fn publish_scopes(
         if old.files.get(path) == manifest.files.get(path) && output.join(path).exists() {
             continue;
         }
-        write_atomic(&output.join(path), &fs::read(stage.join(path))?)?;
+        write_replace(&output.join(path), &fs::read(stage.join(path))?)?;
     }
     for path in old.files.keys().filter(|p| !retained.contains(*p)) {
         if output.join(path).exists() {

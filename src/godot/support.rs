@@ -1,6 +1,6 @@
 //! One maintained support source; installation, updates and content are separate operations.
 use super::digest;
-use crate::files::write_atomic;
+use crate::files::{write_atomic, write_replace};
 use anyhow::{Context, Result, ensure};
 use serde::{Deserialize, Serialize};
 use std::{collections::BTreeMap, fs, path::Path};
@@ -262,7 +262,7 @@ pub(super) fn compatible(output: &Path) -> Result<()> {
 /// Prepare validation with the consumer's actual support (including local edits).
 pub(super) fn stage(stage: &Path, output: &Path) -> Result<()> {
     for (path, bytes) in STARTER {
-        write_atomic(&stage.join(path), bytes)?;
+        write_replace(&stage.join(path), bytes)?;
     }
     let installed = output.join(PACKAGE).exists();
     if installed {
@@ -277,7 +277,7 @@ pub(super) fn stage(stage: &Path, output: &Path) -> Result<()> {
         } else {
             bytes.to_vec()
         };
-        write_atomic(&stage.join(path), &bytes)?;
+        write_replace(&stage.join(path), &bytes)?;
     }
     Ok(())
 }
