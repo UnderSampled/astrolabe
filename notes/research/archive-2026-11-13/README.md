@@ -129,3 +129,33 @@ does not avoid it. Native `git update-ref -d` refuses to delete a broken ref,
 and this pass did not delete raw `.git` files, so **the ref is still present**.
 The remedy, for Stephen to run: `rm -- '.git/<ref>'` (exact path above), then
 `git fetch origin`.
+
+## Additions from the development-copy retirement (2026-11-13)
+
+These are also **archival only, not applied**. See the
+[retirement receipt](../zephyrus-devcopy-retirement-2026-11-13.md).
+
+| File | Bytes | sha256 | Source and why not applied |
+|---|---|---|---|
+| `new-game-load-game-wip.patch` | 71180 | `2d08268cd0abf6bbaf00d5bfdf0bd55cfaa9ae33c0390b7c9df0846568371eaa` | The uncommitted index and worktree diff of the retired `output/worktrees/new-game-load-game` (base `d1e1140`), also held by `refs/keep/astrolabe-retired-20261113/new-game-load-game-wip-2726b89f0efcb5487984b9279d972a418e449c66`. 384/484 added lines are already in `main`, and the rest conflicts with newer save/menu work. |
+| `intro-camera-source-pass-5commits.patch` | 268159 | `5da104485d1250d7a2a7d1ccc4bdbdbb2f003175a31a1565130ec149fa1bfc76` | `git format-patch main..` of the retired clone's `codex/intro-camera-source-pass-storage-20261007-1`: 7 commits, 2 of them patch-equivalent to `main`. The 5 unique 2026-10-07 mode-zero camera commits are 70–89% present in `main` and superseded by later camera work. Held by `refs/keep/astrolabe-retired-20261113/clone-intro-camera-source-pass/*`. |
+
+Apply either for review only, on its base (`git switch --detach <base>` then
+`git apply` or `git am`).
+
+**Stephen's font edit** (`counter.font.tres.stephen`, 737,199 B, sha256
+`2293abaffe95be7f66833e7c1e689dbb5332267fc41fabed4966c14005f390a7`) is not
+committed: it embeds game-derived glyph image data (`PackedByteArray`). The
+file is kept in `output/dialogue-handoff-backup-20261104/`. Its only
+difference from the current generated
+`godot/generated/hype/shared/hud/en/counter.font.tres` (sha256 `c6a62927…`) is
+where `fixed_size = 21` sits:
+
+```
+22d21
+< fixed_size = 21
+25a25
+> fixed_size = 21
+```
+
+The current converter output already carries the edited value.

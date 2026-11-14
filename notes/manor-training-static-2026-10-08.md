@@ -131,7 +131,8 @@ target preservation, and save/resume during training.
 Checkpoint `84a124449b4470194e4080a508ed190dcaa5a5bf` is preserved. The
 follow-up remains in this isolated branch; main `78a1c86` and the integration
 worktree are read-only. The integration review at
-`output/worktrees/integration-manor-static-20261008/notes/manor-static-integration-2026-10-08.md`
+[`notes/manor-static-integration-2026-10-08.md`](manor-static-integration-2026-10-08.md)
+(originally in the since-retired `output/worktrees/integration-manor-static-20261008`)
 identified the old unconditional self-deletion and stopped retained Brain.
 No tests, builds, compiler/formatter/lint/syntax checks, conversion, probes,
 game/Godot runs or replay harnesses were run for the follow-up.

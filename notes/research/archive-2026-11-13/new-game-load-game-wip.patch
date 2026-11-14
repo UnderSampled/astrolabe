@@ -1,0 +1,1691 @@
+diff --git a/docs/astrolabe/ui.md b/docs/astrolabe/ui.md
+index 975b1a2..aef75b9 100644
+--- a/docs/astrolabe/ui.md
++++ b/docs/astrolabe/ui.md
+@@ -171,9 +171,9 @@ generic placeholder meters are hidden instead of presented as original art.
+ 
+ ### Fix HUD extraction status
+ 
+-The earlier Fix HUD reader used incorrect offsets and is quarantined. Corrected
+-reader/writer byte accounting places both `FUN_0040bcc0` and `FUN_0040bda0` at
+-Fix.gpt offset `0x4a38`. The 64-byte block there contains four disabled
++The earlier `0x4904/0x4944` layout hypothesis was rejected after byte-level
++reader/writer accounting. Both `FUN_0040bcc0` and `FUN_0040bda0` read the
++corrected layout at Fix.gpt offset `0x4a38`. The 64-byte block there contains four disabled
+ 16-byte panel descriptors. Each layer-array pointer resolves to a Fix block
+ 5:0 allocation whose payload extent is exactly `count * 0x24` (31, 7, 14 and
+ 4 records). The `+4` and `+8` references resolve to Fix block 6:1 allocations
+diff --git a/docs/openspace/save-games.md b/docs/openspace/save-games.md
+index 4157b2b..bf1cb45 100644
+--- a/docs/openspace/save-games.md
++++ b/docs/openspace/save-games.md
+@@ -36,12 +36,23 @@ not interpret source-address tables at runtime. A native Godot slot takes
+ precedence when one already exists.
+ 
+ The `manoir` overlay restores Hype's saved position and a uniquely recoverable
+-orientation, source-backed mana and selected magic slot, supported inventory
+-handle numbers, `iDummy_PourCercles.DSG[8]`, and the Global Brain Boolean
+-`fix:/persos/15.DSG[149]`. Current AI behavior and active-weapon selection
+-remain unsupported. Original SAI addresses and bytes stay in the import report;
+-Godot receives only the canonical actor/world state and applies it before
+-starting the compiled Brains.
++orientation, source-backed mana and selected magic slot, the reserved ItemWire
++0 balance, supported inventory handle numbers, `iDummy_PourCercles.DSG[8]`, and
++the Global Brain Boolean `fix:/persos/15.DSG[149]`. The item's source join
++identifies a separately rooted signed balance at player record `0:10:5790` and
++its linked maximum capacity at `0:10:5828`; the supplied fixture stores 20 and
++200 respectively. Hype displays and uses this value as a shared resource/effect
++balance. The source does not establish its authored name, so the importer maps
++the existing item-0 quantity without assigning another meaning. A missing or
++invalid balance record is an import error, and an explicit saved zero remains
++present in native state. Current AI behavior and active-weapon selection remain
++unsupported; the supplied slot has selected-item flags set for both item 21 and
++item 80, so neither alone identifies the active weapon. `0:5:4986210` is a
++source-verified default magic-point amount, but the native magick resource has
++no separate default-points field yet. Hype health and armor also lack a mapped
++player-owned save identity. Original SAI addresses and bytes stay in the import
++report; Godot receives only the canonical actor/world state and applies it
++before starting the compiled Brains.
+ 
+ The supplied authentic `SaveGame0` contains player record `0:17:4560`,
+ one-byte Boolean value `01`, with save flags `0x0204`. The typed source join
+diff --git a/godot/addons/astrolabe/README.md b/godot/addons/astrolabe/README.md
+index f73a66d..7a0ab1b 100644
+--- a/godot/addons/astrolabe/README.md
++++ b/godot/addons/astrolabe/README.md
+@@ -163,10 +163,12 @@ Attaching this Brain does not yet reproduce the intro or follow camera.
+ The compiled `Stats_DisplayMainActor*` calls retain their requested Boolean
+ visibility in `source_hud_display` and emit `hud_visibility_requested`. An
+ authored HUD can bind that signal to its native `Control` nodes. The English
+-Fix HUD layout is importable as a separate root and exports to an editable
+-scene, but is not yet attached to the saved level screen. Its original texture
+-handles are not mapped to archive art, so the exported nodes remain transparent;
+-the signal and layout data alone do not establish visual HUD parity.
++Fix HUD is attached to generated level screens. Its six GLI handles join through
++Fix.ptx/Fix.rtt to named members in `Textures.cnt`; export creates editable
++native `TextureRect` nodes and binds player life to actor state. Currency uses
++the source `InventoryFont` atlas and dedicated item-0 inventory quantity. These
++source joins and saved-scene composition are verified; complete rendered and
++runtime parity is still open.
+ 
+ `character/mechanics.gd` exposes promoted mechanics parameters for inspection;
+ it does not simulate the original dynamics. Family bounds are saved hidden
+@@ -184,6 +186,10 @@ Texture2D artwork, normalized pieces, damage factors, resistance ranks, source
+ order, and unknown bytes. The HUD still uses its existing placeholder; armor
+ rendering is not part of this slice.
+ 
++`character/snapshot_values.gd` provides strict exact-key and integer-range
++checks for native save-state Resources. It rejects extra/missing fields and
++non-integer numeric values before any checkpoint state is applied.
++
+ `audio/voice.gd` carries a native AudioStreamWAV and playback properties.
+ `audio/emitter.gd` owns native voices, selectors, weighted/nonrepeat choice,
+ random pitch and event-targeted stopping. Compiled event Resources provide
+diff --git a/godot/addons/astrolabe/character/snapshot_values.gd.uid b/godot/addons/astrolabe/character/snapshot_values.gd.uid
+new file mode 100644
+index 0000000..57fcc35
+--- /dev/null
++++ b/godot/addons/astrolabe/character/snapshot_values.gd.uid
+@@ -0,0 +1 @@
++uid://k4p9v3x8m2q6r
+diff --git a/godot/game/menu/README.md b/godot/game/menu/README.md
+index f168e12..e1832c1 100644
+--- a/godot/game/menu/README.md
++++ b/godot/game/menu/README.md
+@@ -12,8 +12,12 @@ font table, menu interpreter or source-disc access are needed at runtime.
+ `NewGame` opens the actual manor opening through `game/new_game.tscn`;
+ `SavedGames` keeps the existing Load Game/save route through `game/demo.tscn`.
+ The named `NewGame` and `LoadGame` Buttons remain discoverable by session tests.
+-Configure opens the source-backed Images, Controls and Sound tabs. Sound uses
+-native persisted volume controls. Controls remaps the five gameplay actions
++Configure opens `game/settings_menu.tscn`, an authored route alias for the
++source-generated configuration scene. The scene root keeps the existing
++`closed` signal, `focus_initial()` and `cancel_input_capture()` interface while
++leaving its source artwork and native page layout under generated ownership.
++The source-backed Images, Controls and Sound tabs use native persisted volume
++controls. Controls remaps the five gameplay actions
+ currently consumed by the Godot session, with physical keyboard keys or generic
+ Godot joypad buttons and axes. Reassigning an occupied input swaps the two
+ actions. Escape cancels a capture before closing configuration. Reset restores
+@@ -30,7 +34,9 @@ decompiled routine's timer multiplier initializer is absent from the available
+ decompilation, so the authored credits controller exposes an editable default
+ scroll rate; pixel-timed parity remains unverified. Internet explicitly reports
+ that the old route is obsolete and does not launch the external URL. Menu music
+-and spoken idle prompts remain outside this increment.
++and spoken idle prompts remain outside this increment. The source Sound page
++also names Stereo Test and Reverse Stereo; those entries are not exposed because
++the current Godot mixer has no verified equivalent.
+ 
+ Generate the independent menu closure with the same converter used for gameplay:
+ 
+@@ -38,6 +44,17 @@ Generate the independent menu closure with the same converter used for gameplay:
+ target/release/astrolabe port disc godot --level manoir --locale en --content menu
+ ```
+ 
++After exporting menu content, check the authored Options route against the real
++generated scene with:
++
++```sh
++godot --headless --path godot --script res://tests/settings_menu_route_smoke.gd
++```
++
++The smoke check verifies the forwarded route API, source pages, three audio
++sliders on the original 0–127 scale, five implemented action bindings, the
++explicitly unsupported image settings, and Back-to-menu signaling.
++
+ The `menu` publication owner is separate from `manoir`, so menu regeneration
+ preserves generated gameplay. It also exports
+ `generated/hype/shared/menu/configuration/en/menu.tscn` with the original
+diff --git a/godot/game/settings_menu.tscn b/godot/game/settings_menu.tscn
+new file mode 100644
+index 0000000..4a2f91c
+--- /dev/null
++++ b/godot/game/settings_menu.tscn
+@@ -0,0 +1,5 @@
++[gd_scene load_steps=2 format=3]
++
++[ext_resource type="PackedScene" path="res://generated/hype/shared/menu/configuration/en/menu.tscn" id="configuration"]
++
++[node name="SettingsMenu" instance=ExtResource("configuration")]
+diff --git a/godot/tests/original_save_import.gd b/godot/tests/original_save_import.gd
+index 79741fc..7582897 100644
+--- a/godot/tests/original_save_import.gd
++++ b/godot/tests/original_save_import.gd
+@@ -28,6 +28,20 @@ func run() -> void:
+     if typeof(global_flag) != TYPE_BOOL or not global_flag:
+         fail("Authentic manor checkpoint must retain Boolean Global DSG[149]")
+         return
++    var saved_currency: Variant = state["actors"][SAVE_STATE.ACTOR]["inventory"]["quantities"].get("0")
++    if typeof(saved_currency) != TYPE_INT or int(saved_currency) != 20:
++        fail("Authentic SaveGame0 item-0 balance must restore its saved value 20")
++        return
++    var player_records: Array = report["source_save"]["members"]["Level000.sav"]["records"]["records"]
++    var currency_record: Dictionary = {}
++    for record in player_records:
++        var header: Dictionary = record["header"]
++        if int(header["block"]) == 0 and int(header["module"]) == 10 and int(header["offset"]) == 5790:
++            currency_record = record
++            break
++    if currency_record.is_empty() or int(currency_record["header"]["data_type"]) != 2 or currency_record["value_hex"] != "1400":
++        fail("Authentic SaveGame0 item-0 balance is not backed by SAI record 0:10:5790")
++        return
+     var transform: Dictionary = state["actors"][SAVE_STATE.ACTOR]["transform"]
+     if not transform.has("position") or transform["position"].size() != 3:
+         fail("Authentic manor checkpoint is missing Hype's source position")
+@@ -47,7 +61,7 @@ func run() -> void:
+     if not bool(actor.source_set_absolute_position(target_source_position)) or absf(actor.global_position.x - 3.6) > 0.0001 or absf(actor.global_position.y - 2.0) > 0.0001 or absf(actor.global_position.z - 3.0) > 0.0001:
+         fail("Native self-position API did not apply the source-space gate displacement")
+         return
+-    print("ORIGINAL_SAVE_IMPORT_PROOF SaveGame0 restores Hype transform and Global DSG[149]=true; stale import rejected; source position API moved +2.6 X")
++    print("ORIGINAL_SAVE_IMPORT_PROOF SaveGame0 restores item-0 balance=20, Hype transform and Global DSG[149]=true; stale import rejected; source position API moved +2.6 X")
+     actor.free()
+     quit(0)
+ 
+diff --git a/godot/tests/save_persistence.gd b/godot/tests/save_persistence.gd
+index bd44344..4542820 100644
+--- a/godot/tests/save_persistence.gd
++++ b/godot/tests/save_persistence.gd
+@@ -137,8 +137,12 @@ func run() -> void:
+         if int(magick.get("current_points")) != 30 or int(magick.call("remove_points", 7)) != 1:
+             fail("Measured starting mana or native consumption differs")
+             return
++        if int(inventory.call("quantity", 0)) != 20:
++            fail("Original SaveGame0 item-0 balance was not applied to the native inventory")
++            return
+         var quantities: Dictionary = inventory.get("quantities").duplicate()
+         quantities[21] = 2
++        quantities[0] = 0
+         inventory.set("quantities", quantities)
+         dummy_brain.set("dsg_8", true)
+         key(KEY_F5, true)
+@@ -156,6 +160,10 @@ func run() -> void:
+         if int(saved["state"]["actors"][SAVE_STATE.ACTOR]["inventory"]["quantities"]["61"]) != -1:
+             fail("F5 did not preserve the measured unavailable-item sentinel")
+             return
++        var saved_quantities: Dictionary = saved["state"]["actors"][SAVE_STATE.ACTOR]["inventory"]["quantities"]
++        if not saved_quantities.has("0") or int(saved_quantities["0"]) != 0:
++            fail("F5 did not preserve an explicit item-0 balance of zero")
++            return
+         var original := FileAccess.get_file_as_string(SAVE_STATE.path())
+         magick.set("current_points", 1000)
+         key(KEY_F5, true)
+@@ -163,7 +171,7 @@ func run() -> void:
+         if FileAccess.get_file_as_string(SAVE_STATE.path()) != original:
+             fail("Invalid state overwrote a valid slot")
+             return
+-        print("SAVE_PROOF wrote mana=23, inventory=2, sentinel=-1 and dummy dsg_8=true; invalid write preserved slot")
++        print("SAVE_PROOF wrote mana=23, inventory=2, item-0 balance=0, sentinel=-1 and dummy dsg_8=true; invalid write preserved slot")
+     else:
+         if int(magick.get("current_points")) != 23 or int(inventory.call("quantity", 21)) != 2:
+             fail("Fresh process did not restore mana and inventory")
+@@ -177,10 +185,14 @@ func run() -> void:
+         if int(inventory.call("quantity", 61)) != -1:
+             fail("Fresh process did not restore the unavailable-item sentinel")
+             return
++        var restored_quantities: Dictionary = inventory.get("quantities")
++        if not restored_quantities.has(0) or int(restored_quantities[0]) != 0 or int(inventory.call("quantity", 0)) != 0:
++            fail("Fresh process did not restore the explicit item-0 zero over its default")
++            return
+         if int(magick.call("remove_points", 5)) != 1 or int(magick.get("current_points")) != 18:
+             fail("Restored mana was not usable by the native component")
+             return
+-        print("SAVE_PROOF fresh process restored mana=23, inventory=2, and dummy dsg_8=true; native mana remained usable")
++        print("SAVE_PROOF fresh process restored mana=23, inventory=2, explicit item-0 zero and dummy dsg_8=true; native mana remained usable")
+     await shutdown(0)
+ 
+ func shutdown(exit_code: int) -> void:
+diff --git a/godot/tests/settings_menu_route_smoke.gd b/godot/tests/settings_menu_route_smoke.gd
+new file mode 100644
+index 0000000..b7fa1b7
+--- /dev/null
++++ b/godot/tests/settings_menu_route_smoke.gd
+@@ -0,0 +1,60 @@
++extends SceneTree
++## Run after exporting the English menu: godot --headless --path godot --script res://tests/settings_menu_route_smoke.gd
++
++const SETTINGS_MENU := "res://game/settings_menu.tscn"
++
++func _initialize() -> void:
++	call_deferred("run")
++
++func run() -> void:
++	var packed := load(SETTINGS_MENU) as PackedScene
++	if packed == null:
++		fail("Authored settings route did not load")
++		return
++	var settings := packed.instantiate() as Control
++	if settings == null:
++		fail("Settings route root is not a Control")
++		return
++	root.add_child(settings)
++	current_scene = settings
++	await process_frame
++
++	var missing: Array[String] = []
++	if not settings.has_signal("closed"):
++		missing.append("closed signal")
++	if not settings.has_method("focus_initial"):
++		missing.append("focus_initial()")
++	if not settings.has_method("cancel_input_capture"):
++		missing.append("cancel_input_capture()")
++	for page in ["ImagesPage", "ControlsPage", "SoundPage"]:
++		if settings.get_node_or_null("Canvas/" + page) == null:
++			missing.append(page)
++	for bus in ["Music", "Effects", "Voices"]:
++		var slider := settings.get_node_or_null("Canvas/SoundPage/Audio/" + bus) as VSlider
++		if slider == null or slider.min_value != 0.0 or slider.max_value != 127.0:
++			missing.append("source-scale %s slider" % bus)
++	for action in ["Button_Left", "Button_Right", "Button_Up", "Button_Down", "Button_Hit"]:
++		if settings.get_node_or_null("Canvas/ControlsPage/Binding_" + action) == null:
++			missing.append("%s binding" % action)
++	if settings.get_node_or_null("Canvas/ImagesPage/UnsupportedImageSettings") == null:
++		missing.append("unsupported Images explanation")
++	if not missing.is_empty():
++		fail("Settings scene is missing: " + ", ".join(missing))
++		return
++
++	settings.call("focus_initial")
++	if bool(settings.call("cancel_input_capture")):
++		fail("cancel_input_capture() reported an active capture before one started")
++		return
++	var closed := {"value": false}
++	settings.closed.connect(func(): closed["value"] = true)
++	(settings.get_node("Canvas/Back") as Button).pressed.emit()
++	if not bool(closed["value"]):
++		fail("Back did not emit the route's closed signal")
++		return
++	print("SETTINGS ROUTE SMOKE: source pages, sliders, five bindings and route API passed")
++	quit(0)
++
++func fail(message: String) -> void:
++	push_error(message)
++	quit(1)
+diff --git a/src/godot/ai.rs b/src/godot/ai.rs
+index f08e8b1..38cbe50 100644
+--- a/src/godot/ai.rs
++++ b/src/godot/ai.rs
+@@ -1,6 +1,12 @@
+ //! Typed AI trees become ordinary GDScript control flow and native resource calls.
+ use super::{Project, quoted};
+-use crate::model::{AssetPath, ai::*, character::Perso, content::ContentSource, io::Content};
++use crate::model::{
++    AssetPath,
++    ai::{walk::AstNode, *},
++    character::Perso,
++    content::ContentSource,
++    io::Content,
++};
+ use anyhow::{Result, ensure};
+ use std::{collections::BTreeSet, fmt::Write as _};
+ 
+@@ -38,10 +44,13 @@ pub(super) fn export_program(
+     }
+     for (actor, field) in model.actor_field_writes() {
+         let target = source.load(&actor)?;
+-        let brain = target
+-            .brain
+-            .as_ref()
+-            .ok_or_else(|| anyhow::anyhow!("{} actor field target lacks a Brain", actor.path))?;
++        let Some(brain) = &target.brain else {
++            project.diagnostic(format!(
++                "{} actor field write {}.{} has no saved Brain, so its field cannot be validated; a reached write will fail explicitly",
++                model.path, actor.path, field
++            ));
++            continue;
++        };
+         let target_model = source.load(&brain.model)?;
+         brain.validate_model(&target_model)?;
+         ensure!(
+@@ -142,6 +151,100 @@ pub(super) fn export_program(
+     project.write(path.clone(), script.as_bytes())?;
+     Ok(path)
+ }
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++    use crate::model::{
++        AssetRef, Selection,
++        ai::{
++            Behavior, BehaviorSet, DesignerValue, DesignerVariable, Expression, Script, Statement,
++        },
++        character::Perso,
++        content::Collection,
++    };
++    use anyhow::Result;
++    use std::fs;
++
++    #[test]
++    fn field_write_to_brainless_source_target_keeps_reached_failure() -> Result<()> {
++        let target = AssetRef::<Perso>::new("level:/persos/world/0/88")?;
++        let mut collection = Collection::default();
++        collection.insert(
++            &target,
++            Perso {
++                path: target.path.clone(),
++                name: "iThievesCommun_Brigand_01".into(),
++                family: AssetRef::new("level:/families/0")?,
++                initial_state: None,
++                current_state: None,
++                secondary_state: None,
++                configuration: None,
++                initial_configuration: None,
++                object_types: [0; 3],
++                camera: None,
++                hit_points: None,
++                routes: Vec::new(),
++                brain: None,
++                collisions: None,
++                particles: None,
++            },
++        )?;
++        let model = AiModel {
++            path: AssetPath::new("level:/ai/models/brainless_target_writer")?,
++            name: "Brainless Target Writer".into(),
++            normal: Some(BehaviorSet {
++                behaviors: vec![Behavior {
++                    id: 0,
++                    rules: Vec::new(),
++                    schedule: Some(Script {
++                        statements: vec![Statement::ActorFieldAssign {
++                            actor: target,
++                            variable: 36,
++                            value: Expression::Integer(1),
++                        }],
++                    }),
++                    unknown: [0; 3],
++                }],
++                default_behavior: Some(0),
++                action_capacity: 1,
++                unknown: [0; 3],
++            }),
++            reflex: None,
++            variables: vec![DesignerVariable {
++                default: DesignerValue::Integer(0),
++                save: 0,
++                initialize: 0,
++            }],
++            designer_unknown: [0; 3],
++            unknown: [0; 4],
++        };
++        let output = tempfile::tempdir()?;
++        let mut project = Project::new(output.path(), Selection::hype("brigand", "en")?)?;
++        let mut written = BTreeSet::new();
++        let script_path = export_program(&mut project, &mut collection, &model, &mut written)?;
++        let script = fs::read_to_string(project.stage.path().join(&script_path))?;
++
++        assert!(
++            project.diagnostics.iter().any(|diagnostic| {
++                diagnostic.contains("level:/persos/world/0/88.36")
++                    && diagnostic.contains("a reached write will fail explicitly")
++            }),
++            "diagnostics: {:?}",
++            project.diagnostics
++        );
++        assert!(
++            script.contains("if not is_instance_valid(actor_brain_0_target_0)"),
++            "{script}"
++        );
++        assert!(
++            script.contains("requires actor level:/persos/world/0/88 Brain field 36"),
++            "{script}"
++        );
++        assert!(script_path.ends_with(".gd"));
++        Ok(())
++    }
++}
+ /// Exposed for authored tooling and focused tests; dependencies have already been
+ /// resolved to native resource paths by this adapter, never by generated code.
+ pub fn compile(
+@@ -385,6 +488,7 @@ fn value_type(v: &DesignerValue) -> &'static str {
+         DesignerValue::ActorList(_) => "Array[Node3D]",
+         DesignerValue::Actor(_) | DesignerValue::SourceActor(_) => "Node3D",
+         DesignerValue::SourceWaypoint(_) | DesignerValue::SourceWaypointArray(_) => "Variant",
++        DesignerValue::Opaque { .. } => "PackedByteArray",
+     }
+ }
+ fn literal(v: &DesignerValue) -> String {
+@@ -428,7 +532,68 @@ fn literal(v: &DesignerValue) -> String {
+             format!("[{}]", vec!["null"; v.values.len()].join(", "))
+         }
+         DesignerValue::ActorList(_) => "[]".into(),
++        DesignerValue::Opaque { bytes, .. } => format!(
++            "PackedByteArray([{}])",
++            bytes
++                .iter()
++                .map(ToString::to_string)
++                .collect::<Vec<_>>()
++                .join(", ")
++        ),
++    }
++}
++fn opaque_accessed_variable(statement: &Statement, model: &AiModel) -> Option<u16> {
++    // The outer If owns its condition; nested statements are compiled by the
++    // recursive call and must not fail before their branch is reached.
++    let statement = match statement {
++        Statement::If { condition, .. } => Statement::If {
++            condition: condition.clone(),
++            then: Vec::new(),
++            otherwise: None,
++        },
++        _ => statement.clone(),
++    };
++    let scan = Script {
++        statements: vec![statement],
++    };
++    for (node, _) in scan.walk() {
++        let index = match node {
++            AstNode::Expression(Expression::Variable(index) | Expression::SelfFieldRead(index)) => {
++                Some(*index)
++            }
++            AstNode::Expression(Expression::ActorListContains { list, .. }) => Some(*list),
++            AstNode::Statement(
++                Statement::Assign { variable, .. }
++                | Statement::MainActorFieldAssign { variable, .. }
++                | Statement::SubtractAssign { variable, .. }
++                | Statement::AddAssign { variable, .. },
++            ) => Some(*variable),
++            AstNode::Statement(Statement::VectorComponentAssign { vector, .. }) => Some(*vector),
++            AstNode::Statement(Statement::ArrayAssign {
++                array: Expression::Variable(index),
++                ..
++            }) => Some(*index),
++            AstNode::Statement(
++                Statement::Increment {
++                    target: FieldTarget::Variable(index),
++                }
++                | Statement::Decrement {
++                    target: FieldTarget::Variable(index),
++                },
++            ) => Some(*index),
++            AstNode::Statement(Statement::ActorListAdd { list, .. }) => Some(*list),
++            _ => None,
++        };
++        if index.is_some_and(|index| {
++            model
++                .variables
++                .get(usize::from(index))
++                .is_some_and(|variable| matches!(variable.default, DesignerValue::Opaque { .. }))
++        }) {
++            return index;
++        }
+     }
++    None
+ }
+ fn unresolved_variable(model: &AiModel, index: u16) -> bool {
+     model
+@@ -508,6 +673,35 @@ fn actor_list_capacity(model: &AiModel, index: u16) -> Result<usize> {
+         _ => anyhow::bail!("AI field {index} is not a source actor list"),
+     }
+ }
++fn vector_expression(e: &Expression, model: &AiModel) -> bool {
++    match e {
++        Expression::Vector(_)
++        | Expression::SelfPosition
++        | Expression::SelfPositionField
++        | Expression::WaypointPosition(_)
++        | Expression::SelfSighting
++        | Expression::LaserDirection
++        | Expression::VectorPlus(_, _) => true,
++        Expression::Variable(index) | Expression::SelfFieldRead(index) => matches!(
++            model
++                .variables
++                .get(usize::from(*index))
++                .map(|variable| &variable.default),
++            Some(DesignerValue::Vector(_))
++        ),
++        Expression::ArrayElement { array, .. } => match array.as_ref() {
++            Expression::Variable(index) | Expression::SelfFieldRead(index) => matches!(
++                model
++                    .variables
++                    .get(usize::from(*index))
++                    .map(|variable| &variable.default),
++                Some(DesignerValue::VectorArray(_))
++            ),
++            _ => false,
++        },
++        _ => false,
++    }
++}
+ fn comparison_code(
+     operation: Comparison,
+     left: &Expression,
+@@ -541,6 +735,10 @@ fn comparison_code(
+             right_code
+         };
+         format!("({left_code} {op} {right_code})")
++    } else if vector_expression(left, model) || vector_expression(right, model) {
++        // GDScript's float() accepts scalar numeric values; applying it to a
++        // Vector3 is a parse error. Vector equality is native Godot behavior.
++        format!("({left_code} {op} {right_code})")
+     } else {
+         format!("(float({left_code}) {op} float({right_code}))")
+     }
+@@ -1411,6 +1609,17 @@ fn statements(
+         writeln!(out, "{pad}pass")?;
+     }
+     for statement in values {
++        if let Some(index) = opaque_accessed_variable(statement, model) {
++            writeln!(
++                out,
++                "{pad}fail_unsupported({})\n{pad}{exit}",
++                quoted(&format!(
++                    "{} accesses opaque source designer field {index}",
++                    model.path
++                ))
++            )?;
++            continue;
++        }
+         match statement {
+             Statement::If {
+                 condition,
+@@ -2215,7 +2424,8 @@ mod source_position_tests {
+         AssetPath, AssetRef,
+         ai::{
+             ActorTarget, AiModel, Behavior, BehaviorGroup, BehaviorRef, BehaviorSet, Comparison,
+-            Expression, KillPersoTarget, Script, Statement,
++            DesignerArray, DesignerValue, DesignerVariable, Expression, KillPersoTarget, Script,
++            Statement,
+         },
+         character::Perso,
+     };
+@@ -2335,6 +2545,80 @@ mod source_position_tests {
+         Ok(())
+     }
+ 
++    #[test]
++    fn compares_vector_designer_fields_without_scalar_casts() -> anyhow::Result<()> {
++        let path = AssetPath::new("level:/ai/models/vector_comparison")?;
++        let vector = |variable| DesignerVariable {
++            default: variable,
++            save: 0,
++            initialize: 0,
++        };
++        let model = AiModel {
++            path,
++            name: "Vector comparison".into(),
++            normal: Some(BehaviorSet {
++                behaviors: vec![Behavior {
++                    id: 0,
++                    rules: Vec::new(),
++                    schedule: Some(Script {
++                        statements: vec![
++                            Statement::If {
++                                condition: Expression::Compare {
++                                    operation: Comparison::Equal,
++                                    left: Box::new(Expression::Variable(0)),
++                                    right: Box::new(Expression::Vector(Box::new([
++                                        Expression::Real(0.0),
++                                        Expression::Real(0.0),
++                                        Expression::Real(0.0),
++                                    ]))),
++                                },
++                                then: vec![Statement::Noop],
++                                otherwise: None,
++                            },
++                            Statement::If {
++                                condition: Expression::Compare {
++                                    operation: Comparison::Different,
++                                    left: Box::new(Expression::ArrayElement {
++                                        array: Box::new(Expression::Variable(1)),
++                                        index: Box::new(Expression::Integer(0)),
++                                    }),
++                                    right: Box::new(Expression::Variable(0)),
++                                },
++                                then: vec![Statement::Noop],
++                                otherwise: None,
++                            },
++                        ],
++                    }),
++                    unknown: [0; 3],
++                }],
++                default_behavior: Some(0),
++                action_capacity: 0,
++                unknown: [0; 3],
++            }),
++            reflex: None,
++            variables: vec![
++                vector(DesignerValue::Vector([0.0; 3])),
++                vector(DesignerValue::VectorArray(DesignerArray::new(vec![[
++                    1.0, 2.0, 3.0,
++                ]]))),
++            ],
++            designer_unknown: [0; 3],
++            unknown: [0; 4],
++        };
++        let generated = compile(&model, &[])?;
++        assert!(generated.contains("(dsg_0 == Vector3("), "{generated}");
++        assert!(
++            generated.contains("(dsg_1[int(0)] != dsg_0)"),
++            "{generated}"
++        );
++        assert!(
++            !generated.contains("float(dsg_0) == float(Vector3("),
++            "{generated}"
++        );
++        assert!(!generated.contains("float(dsg_1[int(0)])"), "{generated}");
++        Ok(())
++    }
++
+     #[test]
+     fn fix_and_level_ai_models_with_same_number_keep_distinct_scene_scripts() -> anyhow::Result<()>
+     {
+diff --git a/src/godot/save_import.rs b/src/godot/save_import.rs
+index e71ef22..066c497 100644
+--- a/src/godot/save_import.rs
++++ b/src/godot/save_import.rs
+@@ -60,6 +60,48 @@ fn signed_i16(save: &SaveSlot, identity: &str) -> Result<i16> {
+     ))
+ }
+ 
++fn source_resource_balance(save: &SaveSlot) -> Result<i16> {
++    // FUN_00417fe0 registers the separate inventory handle's +0x0a word and
++    // its linked item's +0x14 maximum. The source accessor reads/writes the
++    // balance as a signed 16-bit value (0041d400, 004a19d0/004a19e0); keep the
++    // balance label deliberately generic because its authored resource name
++    // is not established by the source join.
++    let balance = signed_i16(save, "0:10:5790")?;
++    let maximum = signed_i16(save, "0:10:5828")?;
++    ensure!(
++        balance >= 0 && maximum >= 0 && balance <= maximum,
++        "English PC save has an invalid item-0 resource balance"
++    );
++    Ok(balance)
++}
++
++fn supported_inventory_quantities(save: &SaveSlot) -> Result<serde_json::Map<String, Value>> {
++    let mut quantities = serde_json::Map::new();
++
++    // The native HUD calls Fix ItemWire id 0 currency. Its source record is a
++    // separately rooted resource balance, not an ordinary inventory handle.
++    // Require the record and preserve an explicit zero instead of falling
++    // back to Inventory.quantity(0)'s default.
++    quantities.insert("0".to_owned(), json!(source_resource_balance(save)?));
++
++    // Inventory main-list +10 stores signed instantiated item numbers. Map
++    // only the item handles used by the current Godot manor slice; every
++    // unselected/unmapped record remains in the attached source table.
++    for (item, identity) in [
++        ("21", "0:10:4242"),
++        ("54", "0:10:1562"),
++        ("61", "0:10:1738"),
++        ("74", "0:10:2802"),
++        ("80", "0:10:214"),
++    ] {
++        let value = signed_i16(save, identity)?;
++        if value >= -1 {
++            quantities.insert(item.to_owned(), json!(value));
++        }
++    }
++    Ok(quantities)
++}
++
+ fn source_position_prefix(save: &SaveSlot) -> Result<&[u8]> {
+     let record = player_record(save, "2:6:1463692")?;
+     ensure!(
+@@ -198,22 +240,7 @@ fn godot_state(save: &SaveSlot) -> Result<Option<(Value, Vec<String>)>> {
+     let rotation = source_rotation(source_position);
+     let global_gate_sequence = saved_bool(save, "0:17:4560", 0x10)?;
+ 
+-    // Inventory main-list +10 stores signed instantiated item numbers. Map
+-    // only the item handles used by the current Godot manor slice; every
+-    // unselected/unmapped record remains in the attached source table.
+-    let mut quantities = serde_json::Map::new();
+-    for (item, identity) in [
+-        ("21", "0:10:4242"),
+-        ("54", "0:10:1562"),
+-        ("61", "0:10:1738"),
+-        ("74", "0:10:2802"),
+-        ("80", "0:10:214"),
+-    ] {
+-        let value = signed_i16(save, identity)?;
+-        if value >= -1 {
+-            quantities.insert(item.to_owned(), json!(value));
+-        }
+-    }
++    let quantities = supported_inventory_quantities(save)?;
+ 
+     let magick = json!({
+         "current_points": current_mana,
+@@ -224,7 +251,7 @@ fn godot_state(save: &SaveSlot) -> Result<Option<(Value, Vec<String>)>> {
+ 
+     let lever = saved_bool(save, "0:17:297732", 0x10)?;
+     let mut warnings = Vec::new();
+-    if quantities.len() != 5 {
++    if quantities.len() != 6 {
+         warnings.push(
+             "One or more supported source item numbers use special negative values; their raw records remain preserved.".to_owned(),
+         );
+@@ -288,13 +315,15 @@ pub fn import_original_slot(input: &Path, output: &Path, profile: &str) -> Resul
+             "Hype saved position and uniquely recoverable orientation",
+             "Hype current and maximum mana",
+             "Hype selected magic slot",
+-            "supported manor inventory item numbers",
++            "reserved item-0 resource balance and supported manor inventory item numbers",
+             "iDummy_PourCercles.DSG[8] manor lever state",
+             "fix:/persos/15 Global.DSG[149], read by manor gate AI model 272",
+         ],
+         "not_restored": [
+             "Hype current AI behavior state",
+-            "active weapon selection",
++            "Hype default magic points at 0:5:4986210; the native magick API has no separate default-points field",
++            "Hype health and armor; no Hype-owned save identity is mapped to the native hit-point resource",
++            "active weapon selection; the fixture's selected-item flags do not identify one active weapon",
+             "other source records without a supported Godot field mapping",
+         ],
+         "source_save": save,
+@@ -309,7 +338,44 @@ pub fn import_original_slot(input: &Path, output: &Path, profile: &str) -> Resul
+ 
+ #[cfg(test)]
+ mod tests {
+-    use super::{godot_basis, source_rotation};
++    use super::{
++        godot_basis, source_resource_balance, source_rotation, supported_inventory_quantities,
++    };
++    use crate::openspace::save_game::{SaveMember, SaveSlot, parse_records};
++    use std::collections::BTreeMap;
++
++    fn synthetic_save(records: &[(u32, i16)]) -> SaveSlot {
++        let mut bytes = Vec::new();
++        for (offset, value) in records {
++            bytes.extend_from_slice(&[0, 10]);
++            bytes.extend_from_slice(&offset.to_le_bytes());
++            bytes.extend_from_slice(&0x0204u16.to_le_bytes());
++            bytes.extend_from_slice(&[0, 0x02]);
++            bytes.extend_from_slice(&value.to_le_bytes());
++        }
++        let table = parse_records(&bytes).expect("synthetic SAI records parse");
++        let member = SaveMember {
++            name: "Level000.sav".to_owned(),
++            role: "player".to_owned(),
++            encoded_size: bytes.len(),
++            sha256: String::new(),
++            decoded_size: Some(bytes.len()),
++            decoded_sha256: None,
++            raw_hex: None,
++            u32_values: None,
++            text_lines: None,
++            records: Some(table),
++        };
++        SaveSlot {
++            schema: 1,
++            format: "hype-pc-save".to_owned(),
++            slot: "SaveGame0".to_owned(),
++            current_level: "manoir".to_owned(),
++            display_name: String::new(),
++            game_timer_ms: 0,
++            members: BTreeMap::from([("Level000.sav".to_owned(), member)]),
++        }
++    }
+ 
+     #[test]
+     fn reconstructs_source_rotation_from_five_saved_floats() {
+@@ -343,4 +409,33 @@ mod tests {
+         }
+         assert!(source_rotation(&bytes).is_none());
+     }
++
++    #[test]
++    fn item_zero_balance_preserves_an_explicit_zero() {
++        let save = synthetic_save(&[
++            (5790, 0),
++            (5828, 200),
++            (4242, -1),
++            (1562, -1),
++            (1738, -1),
++            (2802, -1),
++            (214, 8),
++        ]);
++        let quantities = supported_inventory_quantities(&save).expect("supported quantities");
++        assert_eq!(quantities["0"], 0);
++        assert_eq!(quantities["80"], 8);
++        assert_eq!(quantities.len(), 6);
++    }
++
++    #[test]
++    fn item_zero_balance_requires_a_valid_saved_record_and_capacity() {
++        let missing_balance = synthetic_save(&[(5828, 200)]);
++        assert!(source_resource_balance(&missing_balance).is_err());
++
++        let over_capacity = synthetic_save(&[(5790, 201), (5828, 200)]);
++        assert!(source_resource_balance(&over_capacity).is_err());
++
++        let negative_balance = synthetic_save(&[(5790, -1), (5828, 200)]);
++        assert!(source_resource_balance(&negative_balance).is_err());
++    }
+ }
+diff --git a/src/godot/support.rs b/src/godot/support.rs
+index a5cbb33..ef15913 100644
+--- a/src/godot/support.rs
++++ b/src/godot/support.rs
+@@ -23,9 +23,10 @@ const SUPPORT: &[(&str, &[u8])] = assets![
+     "addons/astrolabe/audio/emitter.gd.uid",
+     "addons/astrolabe/character/character.gd",
+     "addons/astrolabe/character/armor_state.gd",
++    "addons/astrolabe/character/snapshot_values.gd",
++    "addons/astrolabe/character/snapshot_values.gd.uid",
+     "addons/astrolabe/character/armor_catalog.gd",
+     "addons/astrolabe/character/armor_catalog.gd.uid",
+-    "addons/astrolabe/character/snapshot_values.gd",
+     "addons/astrolabe/character/armor_definition.gd",
+     "addons/astrolabe/character/armor_definition.gd.uid",
+     "addons/astrolabe/character/armor_piece.gd",
+@@ -344,4 +345,29 @@ mod tests {
+         }
+         Ok(())
+     }
++
++    #[test]
++    fn snapshot_validation_helper_is_in_interface_58_and_staged() -> Result<()> {
++        let output = tempfile::tempdir()?;
++        initialize(output.path())?;
++        let version: serde_json::Value = serde_json::from_slice(&fs::read(
++            output.path().join("addons/astrolabe/version.json"),
++        )?)?;
++        assert_eq!(version["interface"].as_u64(), Some(u64::from(INTERFACE)));
++        assert_eq!(INTERFACE, 58);
++
++        let staged = tempfile::tempdir()?;
++        stage(staged.path(), output.path())?;
++        for path in [
++            "addons/astrolabe/character/snapshot_values.gd",
++            "addons/astrolabe/character/snapshot_values.gd.uid",
++        ] {
++            assert_eq!(
++                fs::read(staged.path().join(path))?,
++                fs::read(output.path().join(path))?,
++                "staged support differs for {path}"
++            );
++        }
++        Ok(())
++    }
+ }
+diff --git a/src/model/ai.rs b/src/model/ai.rs
+index 2f79f31..551cb8e 100644
+--- a/src/model/ai.rs
++++ b/src/model/ai.rs
+@@ -562,6 +562,12 @@ pub enum DesignerValue {
+     /// Source waypoint identity until the route/waypoint model is promoted.
+     SourceWaypoint(Option<SourceObjectIdentity>),
+     SourceWaypointArray(DesignerArray<Option<SourceObjectIdentity>>),
++    /// Preserved bytes for a source designer field whose value semantics are
++    /// not understood. The payload is never traversed as pointers or executed.
++    Opaque {
++        kind: u32,
++        bytes: Vec<u8>,
++    },
+ }
+ #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+ pub struct DesignerActorList {
+@@ -887,6 +893,9 @@ impl DesignerValue {
+                     "nonfinite designer array vector"
+                 );
+             }
++            Self::Opaque { bytes, .. } => {
++                ensure!(!bytes.is_empty(), "empty opaque designer field");
++            }
+             _ => {}
+         }
+         Ok(())
+@@ -902,6 +911,16 @@ impl DesignerValue {
+                 a.values.len() == b.values.len()
+             }
+             (Self::ActorList(a), Self::ActorList(b)) => a.slots.len() == b.slots.len(),
++            (
++                Self::Opaque {
++                    kind: a_kind,
++                    bytes: a,
++                },
++                Self::Opaque {
++                    kind: b_kind,
++                    bytes: b,
++                },
++            ) => a_kind == b_kind && a.len() == b.len(),
+             _ => std::mem::discriminant(self) == std::mem::discriminant(other),
+         }
+     }
+diff --git a/src/openspace/ai.rs b/src/openspace/ai.rs
+index 0f6bb57..06e36c9 100644
+--- a/src/openspace/ai.rs
++++ b/src/openspace/ai.rs
+@@ -757,6 +757,19 @@ impl Parser<'_> {
+         start: usize,
+     ) -> Result<Statement> {
+         let operand = self.at;
++        if !self
++            .nodes
++            .get(operand)
++            .is_some_and(|node| node.kind == 32 && node.indent == indent + 1)
++        {
++            return Ok(Statement::Unsupported(self.unsupported_range(
++                start,
++                self.end(start),
++                format!(
++                    "behavior request at node {start} has a non-behavior operand at node {operand}"
++                ),
++            )?));
++        }
+         if self
+             .nodes
+             .get(operand)
+@@ -2335,6 +2348,20 @@ mod partial_tests {
+         Ok(())
+     }
+ 
++    #[test]
++    fn dynamic_behavior_operand_is_preserved_as_an_explicit_unsupported_fragment() -> Result<()> {
++        let (codec, bytes) = partial(&[(4, 209, 1), (11, 45, 2), (8, 0, 0)]);
++        let script = codec.read(&bytes)?;
++        let Statement::Unsupported(fragment) = &script.statements[0] else {
++            anyhow::bail!("dynamic behavior operand was interpreted as a fixed behavior");
++        };
++        assert!(fragment.reason.contains("non-behavior operand"));
++        assert_eq!(fragment.nodes.len(), 2);
++        assert_eq!(fragment.nodes, codec.preserved_nodes[..2]);
++        assert!(codec.write(&script).is_err());
++        Ok(())
++    }
++
+     #[test]
+     fn source_null_reference_keywords_reconstruct_exact_script() -> Result<()> {
+         let (codec, bytes) = partial(&[
+diff --git a/src/openspace/ai_values.rs b/src/openspace/ai_values.rs
+index 3239208..f821ab7 100644
+--- a/src/openspace/ai_values.rs
++++ b/src/openspace/ai_values.rs
+@@ -67,6 +67,7 @@ impl DesignerValueCodec {
+             DesignerValue::ActionArray(_) => 25,
+             DesignerValue::SourceWaypoint(_) => 8,
+             DesignerValue::SourceWaypointArray(_) => 23,
++            DesignerValue::Opaque { kind, .. } => *kind,
+         }
+     }
+     /// Extent of one value, derived from its kind and array count, never cached.
+@@ -252,6 +253,9 @@ impl FormatCodec for DesignerValueCodec {
+             DesignerValue::SourceWaypoint(_) | DesignerValue::SourceWaypointArray(_) => {
+                 bail!("source waypoint reconstruction is not implemented")
+             }
++            DesignerValue::Opaque { kind, .. } => {
++                bail!("opaque source designer type {kind} cannot be reconstructed")
++            }
+         }
+         Ok(c.into_inner())
+     }
+diff --git a/src/openspace/level/ai.rs b/src/openspace/level/ai.rs
+index dfdc6fc..e15028c 100644
+--- a/src/openspace/level/ai.rs
++++ b/src/openspace/level/ai.rs
+@@ -474,7 +474,28 @@ fn decode_script(
+                 .insert(i, super::particle::reference(s, target)?);
+         }
+     }
+-    codec.read(&script.bytes)
++    match codec.read(&script.bytes) {
++        Ok(script) => Ok(script),
++        Err(error) => {
++            let mut nodes = codec.preserved_nodes;
++            ensure!(
++                nodes.last().is_some_and(|node| node.category == 8),
++                "failed to preserve rejected source AI script after typed decode error: {error:#}"
++            );
++            nodes.pop();
++            ensure!(
++                !nodes.is_empty(),
++                "failed source AI script has no executable nodes"
++            );
++            Ok(Script {
++                statements: vec![Statement::Unsupported(UnsupportedFragment {
++                    reason: format!("source AI script could not be typed: {error:#}"),
++                    start: 0,
++                    nodes,
++                })],
++            })
++        }
++    }
+ }
+ fn decode_set(
+     s: &SourceSession,
+@@ -564,10 +585,9 @@ struct DesignerLayout {
+ }
+ struct CachedModel {
+     path: AssetPath,
+-    index: Option<usize>,
++    index: usize,
+     sets: [Option<SourceSet>; 2],
+     designer: DesignerLayout,
+-    unsupported: String,
+ }
+ fn designer_layout(s: &SourceSession, model: Address) -> Result<DesignerLayout> {
+     let Some(a) = s.pointer(model, 8)? else {
+@@ -604,41 +624,75 @@ fn values(
+     for info in infos {
+         let offset = info.offset as usize;
+         ensure!(offset < bytes.len(), "designer offset outside memory");
+-        let (value, size) = source_view::designer_value(
+-            &mut source_view::FileView(s),
+-            a,
+-            *info,
+-            length,
+-            |target| {
+-                target
+-                    .map(|target| {
+-                        states
+-                            .get(&target)
+-                            .cloned()
+-                            .context("action outside imported families")
+-                    })
+-                    .transpose()
+-            },
+-            |target| Ok(target.and_then(|target| actors.get(&target).cloned())),
+-        )?;
++        let is_opaque = !DesignerValueCodec::supports(info.kind);
++        let (value, size) = if is_opaque {
++            // The next declaration bounds this uninterpreted slot. Retain its
++            // bytes as-is; never follow any words inside it as pointers.
++            let end = infos
++                .iter()
++                .map(|following| following.offset as usize)
++                .filter(|&following| following > offset)
++                .min()
++                .unwrap_or(length);
++            ensure!(
++                end <= length && end > offset,
++                "opaque designer field has no bounded extent"
++            );
++            let size = end - offset;
++            (
++                DesignerValue::Opaque {
++                    kind: info.kind,
++                    bytes: s.bytes(add(a, offset), size)?.to_vec(),
++                },
++                size,
++            )
++        } else {
++            source_view::designer_value(
++                &mut super::source_view::FileView(s),
++                a,
++                *info,
++                length,
++                |target| {
++                    target
++                        .map(|target| {
++                            states
++                                .get(&target)
++                                .cloned()
++                                .context("action outside imported families")
++                        })
++                        .transpose()
++                },
++                |target| Ok(target.and_then(|target| actors.get(&target).cloned())),
++            )?
++        };
+         out.push(value);
+-        ranges.push((offset, size));
++        ranges.push((offset, size, is_opaque));
+     }
+-    // Declarations need not follow storage order, and some scalar fields are
+-    // packed. Both orders are valid; all bytes must still be accounted for.
+-    ranges.sort_unstable();
++    // Declarations need not follow storage order, and some source definitions
++    // intentionally alias fields at the same offset. Preserve both values for
++    // such exact-start aliases when at least one declaration is opaque. A
++    // partial overlap remains ambiguous and is rejected. Zero-filled padding
++    // is not a designer field; nonzero unclaimed bytes remain an import error.
++    ranges.sort_unstable_by_key(|&(offset, size, _)| (offset, size));
+     let mut end: usize = 0;
+-    for (offset, size) in ranges {
+-        let alignment = size.min(4);
+-        ensure!(
+-            offset == end || offset == end.div_ceil(alignment) * alignment,
+-            "overlapping or unexplained designer memory gap at {offset} after {end}"
+-        );
+-        ensure!(
+-            bytes[end..offset].iter().all(|&b| b == 0),
+-            "nonzero designer alignment padding unsupported"
+-        );
+-        end = offset + size;
++    let mut group_start = None;
++    let mut group_has_opaque = false;
++    for (offset, size, is_opaque) in ranges {
++        if offset < end {
++            ensure!(
++                group_start == Some(offset) && (is_opaque || group_has_opaque),
++                "ambiguous overlapping designer memory field at {offset} after {end}"
++            );
++        } else {
++            ensure!(
++                bytes[end..offset].iter().all(|&b| b == 0),
++                "nonzero designer alignment padding unsupported"
++            );
++            group_start = Some(offset);
++            group_has_opaque = false;
++        }
++        group_has_opaque |= is_opaque;
++        end = end.max(offset + size);
+     }
+     ensure!(end == length, "unrepresented designer memory tail");
+     Ok(out)
+@@ -786,75 +840,79 @@ pub(super) fn import(
+             let sets = source_sets
+                 .remove(&model)
+                 .context("AI model absent from active actor pre-index")?;
+-            let mut missing = BTreeSet::new();
+             let designer = designer_layout(s, model)?;
+             let DesignerLayout {
+                 definition,
+                 fields: infos,
+             } = &designer;
+-            for info in infos {
++            for (index, info) in infos.iter().enumerate() {
+                 if !DesignerValueCodec::supports(info.kind) {
+-                    missing.insert(format!("designer type {}", info.kind));
++                    result.diagnostics.push(Diagnostic {
++                        code: "openspace.ai.opaque_designer_field".into(),
++                        asset: Some(path.clone()),
++                        severity: Severity::Warning,
++                        message: format!(
++                            "designer field {index} source type {} is retained as opaque bytes; script access remains unsupported",
++                            info.kind
++                        ),
++                    });
+                 }
+             }
+-            let index = if missing.is_empty() {
+-                let defaults = definition
++            let defaults = definition
++                .as_ref()
++                .map(|(a, h)| {
++                    values(
++                        s,
++                        states,
++                        actors,
++                        s.required(*a, 0)?,
++                        infos,
++                        h.length as usize,
++                    )
++                    .with_context(|| format!("AI model {path} designer defaults"))
++                })
++                .transpose()?
++                .unwrap_or_default();
++            let value = AiModel {
++                path: path.clone(),
++                name: perso.name.clone(),
++                normal: sets[0]
+                     .as_ref()
+-                    .map(|(a, h)| {
+-                        values(
+-                            s,
+-                            states,
+-                            actors,
+-                            s.required(*a, 0)?,
+-                            infos,
+-                            h.length as usize,
+-                        )
++                    .map(|set| {
++                        decode_set(s, &sounds, states, actors, &waypoints, &behavior_index, set)
+                     })
+-                    .transpose()?
+-                    .unwrap_or_default();
+-                let value = AiModel {
+-                    path: path.clone(),
+-                    name: perso.name.clone(),
+-                    normal: sets[0]
+-                        .as_ref()
+-                        .map(|set| {
+-                            decode_set(s, &sounds, states, actors, &waypoints, &behavior_index, set)
+-                        })
+-                        .transpose()?,
+-                    reflex: sets[1]
+-                        .as_ref()
+-                        .map(|set| {
+-                            decode_set(s, &sounds, states, actors, &waypoints, &behavior_index, set)
+-                        })
+-                        .transpose()?,
+-                    variables: infos
+-                        .iter()
+-                        .zip(defaults)
+-                        .map(|(i, default)| DesignerVariable {
+-                            default,
+-                            save: i.save,
+-                            initialize: i.initialize,
+-                        })
+-                        .collect(),
+-                    designer_unknown: definition.as_ref().map_or([0; 3], |(_, h)| h.unknown),
+-                    unknown: h.unknown,
+-                };
+-                value.validate()?;
+-                result
+-                    .diagnostics
+-                    .extend(unsupported_script_diagnostics(&value));
+-                let index = result.ai_models.len();
+-                result.ai_models.push(value);
+-                Some(index)
+-            } else {
+-                None
++                    .transpose()
++                    .with_context(|| format!("AI model {path} normal behavior set"))?,
++                reflex: sets[1]
++                    .as_ref()
++                    .map(|set| {
++                        decode_set(s, &sounds, states, actors, &waypoints, &behavior_index, set)
++                    })
++                    .transpose()
++                    .with_context(|| format!("AI model {path} reflex behavior set"))?,
++                variables: infos
++                    .iter()
++                    .zip(defaults)
++                    .map(|(i, default)| DesignerVariable {
++                        default,
++                        save: i.save,
++                        initialize: i.initialize,
++                    })
++                    .collect(),
++                designer_unknown: definition.as_ref().map_or([0; 3], |(_, h)| h.unknown),
++                unknown: h.unknown,
+             };
++            value.validate()?;
++            result
++                .diagnostics
++                .extend(unsupported_script_diagnostics(&value));
++            let index = result.ai_models.len();
++            result.ai_models.push(value);
+             entry.insert(CachedModel {
+                 path,
+                 index,
+                 sets,
+                 designer,
+-                unsupported: missing.into_iter().collect::<Vec<_>>().join(", "),
+             });
+         }
+         let CachedModel {
+@@ -862,21 +920,11 @@ pub(super) fn import(
+             index,
+             sets,
+             designer,
+-            unsupported: missing,
+         } = &cache[&model];
+         let DesignerLayout {
+             definition,
+             fields: infos,
+         } = designer;
+-        let Some(index) = index else {
+-            result.diagnostics.push(Diagnostic {
+-                code: "openspace.ai.unsupported".into(),
+-                asset: Some(perso.path.clone()),
+-                severity: Severity::Warning,
+-                message: format!("AI model {path} is not exported: unsupported {missing}"),
+-            });
+-            continue;
+-        };
+         let ai = &result.ai_models[*index];
+         let mut memory = ai.variables.iter().map(|v| v.default.clone()).collect();
+         let mut initial = None;
+@@ -890,11 +938,15 @@ pub(super) fn import(
+                 "designer memory refers to another definition"
+             );
+             if let Some(a) = s.pointer(mem, 8)? {
+-                memory = values(s, states, actors, a, infos, h.length as usize)?;
++                memory = values(s, states, actors, a, infos, h.length as usize)
++                    .with_context(|| format!("AI model {path} current designer memory"))?;
+             }
+             initial = s
+                 .pointer(mem, 4)?
+-                .map(|a| values(s, states, actors, a, infos, h.length as usize))
++                .map(|a| {
++                    values(s, states, actors, a, infos, h.length as usize)
++                        .with_context(|| format!("AI model {path} initial designer memory"))
++                })
+                 .transpose()?;
+         }
+         let brain = Brain {
+diff --git a/src/openspace/level/reference_tests.rs b/src/openspace/level/reference_tests.rs
+index 23c4e29..f0cf595 100644
+--- a/src/openspace/level/reference_tests.rs
++++ b/src/openspace/level/reference_tests.rs
+@@ -1,4 +1,69 @@
+ use super::*;
++use crate::model::Selection;
++use anyhow::Context;
++
++#[test]
++#[ignore = "requires local Hype source data; verifies retained Brigand AI fields"]
++fn brigand_actor_brain_keeps_opaque_designer_fields_and_bindings() -> Result<()> {
++    let game = std::env::var_os("ASTROLABE_GAME_DIR")
++        .map(std::path::PathBuf::from)
++        .unwrap_or_else(|| Path::new(env!("CARGO_MANIFEST_DIR")).join("disc"));
++    let selection = Selection::hype("brigand", "en")?;
++    let imported = scene::import_scene(&game, &selection)?;
++    let target_path = AssetPath::new("level:/persos/world/0/88")?;
++    let target = imported
++        .persos
++        .iter()
++        .find(|perso| perso.path == target_path)
++        .context("Brigand source actor world/0/88 was not imported")?;
++    let brain = target
++        .brain
++        .as_ref()
++        .context("Brigand source actor world/0/88 has a Brain in the source data")?;
++    assert_eq!(brain.model.path, AssetPath::new("level:/ai/models/1060")?);
++
++    let model = imported
++        .ai_models
++        .iter()
++        .find(|model| model.path == brain.model.path)
++        .context("Brigand actor Brain model 1060 was not imported")?;
++    for (index, kind, size) in [(46, 19, 44), (51, 13, 4), (52, 13, 4)] {
++        let Some(crate::model::ai::DesignerValue::Opaque {
++            kind: actual_kind,
++            bytes,
++        }) = model.variables.get(index).map(|variable| &variable.default)
++        else {
++            anyhow::bail!("designer field {index} was not retained as opaque bytes");
++        };
++        assert_eq!(*actual_kind, kind, "designer field {index} source type");
++        assert_eq!(bytes.len(), size, "designer field {index} source span");
++    }
++    for index in [16, 36] {
++        assert!(
++            matches!(
++                model.variables.get(index).map(|variable| &variable.default),
++                Some(crate::model::ai::DesignerValue::Boolean(_))
++            ),
++            "field {index} used by source scripts should remain a Boolean"
++        );
++    }
++
++    let writes = imported
++        .ai_models
++        .iter()
++        .flat_map(crate::model::ai::AiModel::actor_field_writes)
++        .filter_map(|(actor, field)| (actor.path == target_path).then_some(field))
++        .collect::<std::collections::BTreeSet<_>>();
++    assert_eq!(writes, [16, 36].into_iter().collect());
++    let reads = imported
++        .ai_models
++        .iter()
++        .flat_map(crate::model::ai::AiModel::actor_field_reads)
++        .filter_map(|(actor, field)| (actor.path == target_path).then_some(field))
++        .collect::<std::collections::BTreeSet<_>>();
++    assert_eq!(reads, [36].into_iter().collect());
++    Ok(())
++}
+ #[test]
+ fn generated_sna_block_preserves_values_and_resolves_generated_relocations() -> Result<()> {
+     let m = super::tests::model();
+diff --git a/src/rete/mod.rs b/src/rete/mod.rs
+index 443dc91..157c033 100644
+--- a/src/rete/mod.rs
++++ b/src/rete/mod.rs
+@@ -13,7 +13,7 @@ use std::{
+     sync::Arc,
+ };
+ 
+-pub const SCHEMA: u32 = 46;
++pub const SCHEMA: u32 = 47;
+ const MAGIC: &str = "astrolabe-rete";
+ const MAX_ASSET_BYTES: u64 = 256 * 1024 * 1024;
+ 
+diff --git a/tests/ai.rs b/tests/ai.rs
+index ec2657f..43592b2 100644
+--- a/tests/ai.rs
++++ b/tests/ai.rs
+@@ -33,6 +33,73 @@ fn native_magick_service_follows_verified_remove_points_contract() -> Result<()>
+     Ok(())
+ }
+ 
++#[test]
++fn vector_designer_comparisons_parse_as_native_gdscript() -> Result<()> {
++    let mut model = model()?;
++    model.variables.extend([
++        DesignerVariable {
++            default: DesignerValue::Vector([0.0; 3]),
++            save: 0,
++            initialize: 0,
++        },
++        DesignerVariable {
++            default: DesignerValue::VectorArray(DesignerArray::new(vec![[1.0, 2.0, 3.0]])),
++            save: 0,
++            initialize: 0,
++        },
++    ]);
++    model.normal.as_mut().unwrap().behaviors[0].schedule = Some(Script {
++        statements: vec![
++            Statement::If {
++                condition: Expression::Compare {
++                    operation: Comparison::Equal,
++                    left: Box::new(Expression::Variable(2)),
++                    right: Box::new(Expression::Vector(Box::new([
++                        Expression::Real(0.0),
++                        Expression::Real(0.0),
++                        Expression::Real(0.0),
++                    ]))),
++                },
++                then: vec![Statement::Noop],
++                otherwise: None,
++            },
++            Statement::If {
++                condition: Expression::Compare {
++                    operation: Comparison::Different,
++                    left: Box::new(Expression::ArrayElement {
++                        array: Box::new(Expression::Variable(3)),
++                        index: Box::new(Expression::Integer(0)),
++                    }),
++                    right: Box::new(Expression::Variable(2)),
++                },
++                then: vec![Statement::Noop],
++                otherwise: None,
++            },
++        ],
++    });
++    let code = godot::ai::compile(&model, &[])?;
++
++    let temp = tempfile::tempdir()?;
++    let project = temp.path().join("godot");
++    godot::support::initialize(&project)?;
++    fs::write(project.join("compiled_vector.gd"), code)?;
++    let engine = std::env::var("ASTROLABE_GODOT").unwrap_or_else(|_| "godot".into());
++    godot::run_godot(
++        &engine,
++        &project,
++        &[
++            "--headless",
++            "--check-only",
++            "--script",
++            "res://compiled_vector.gd",
++            "--log-file",
++            "compiled-vector.log",
++        ],
++        Duration::from_secs(10),
++    )?;
++    Ok(())
++}
++
+ #[test]
+ fn fight_change_armor_round_trips_and_updates_level_shared_selection_state() -> Result<()> {
+     // Hype model 28's reached node 987: procedure 429, then byte index 0.
+@@ -714,6 +781,62 @@ fn typed_ai_codec_preserves_branches_values_and_rejects_unknown_or_malformed_nod
+     Ok(())
+ }
+ 
++#[test]
++fn opaque_designer_values_round_trip_and_reached_access_fails_explicitly() -> Result<()> {
++    let bytes = vec![0, 255, 1, 128];
++    let mut source = model()?;
++    source.variables.push(DesignerVariable {
++        default: DesignerValue::Opaque {
++            kind: 13,
++            bytes: bytes.clone(),
++        },
++        save: 0,
++        initialize: 0,
++    });
++    source.normal.as_mut().unwrap().behaviors[0]
++        .schedule
++        .as_mut()
++        .unwrap()
++        .statements
++        .push(Statement::Assign {
++            variable: 2,
++            value: Expression::Integer(9),
++        });
++
++    let reopened = rete::decode::<AiModel>(&rete::encode(&source)?)?;
++    assert_eq!(reopened, source);
++    let code = godot::ai::compile(&reopened, &[])?;
++    assert!(
++        code.contains("@export var dsg_2: PackedByteArray = PackedByteArray([0, 255, 1, 128])"),
++        "{code}"
++    );
++    assert!(
++        code.contains("level:/ai/proximity accesses opaque source designer field 2"),
++        "{code}"
++    );
++    assert!(!code.contains("dsg_2 = int(9)"), "{code}");
++
++    let temp = tempfile::tempdir()?;
++    let project = temp.path().join("godot");
++    godot::support::initialize(&project)?;
++    fs::write(project.join("compiled_opaque.gd"), code)?;
++    let engine = std::env::var("ASTROLABE_GODOT").unwrap_or_else(|_| "godot".into());
++    godot::run_godot(
++        &engine,
++        &project,
++        &[
++            "--headless",
++            "--check-only",
++            "--script",
++            "res://compiled_opaque.gd",
++            "--log-file",
++            "compiled-opaque.log",
++        ],
++        Duration::from_secs(10),
++    )?;
++    Ok(())
++}
++
+ #[test]
+ fn unsupported_source_script_survives_rete_without_becoming_executable() -> Result<()> {
+     let mut model = model()?;
+diff --git a/tests/armor.rs b/tests/armor.rs
+index d02095c..9cdfa71 100644
+--- a/tests/armor.rs
++++ b/tests/armor.rs
+@@ -1,6 +1,7 @@
+ //! Fix-owned armor catalog import, Rete persistence, and native export.
+ use anyhow::Result;
+ use astrolabe::{
++    godot,
+     model::{
+         AssetPath, AssetRef, Selection,
+         ai::{SourceObjectIdentity, SourceRole},
+@@ -12,6 +13,7 @@ use astrolabe::{
+     },
+     openspace, rete,
+ };
++use std::{fs, time::Duration};
+ 
+ fn texture() -> Result<Texture> {
+     Ok(Texture {
+@@ -132,3 +134,29 @@ fn armor_catalog_survives_rete_storage_reload() -> Result<()> {
+     assert_eq!(*loaded, catalog);
+     Ok(())
+ }
++
++#[test]
++fn native_snapshot_helper_and_scene_local_catalog_clone_work() -> Result<()> {
++    let temp = tempfile::tempdir()?;
++    let project = temp.path().join("godot");
++    godot::support::initialize(&project)?;
++    fs::write(
++        project.join("check_snapshot_values.gd"),
++        include_bytes!("check_snapshot_values.gd"),
++    )?;
++    let engine = std::env::var("ASTROLABE_GODOT").unwrap_or_else(|_| "godot".into());
++    let evidence = godot::run_godot(
++        &engine,
++        &project,
++        &[
++            "--headless",
++            "--script",
++            "res://check_snapshot_values.gd",
++            "--log-file",
++            "snapshot-values.log",
++        ],
++        Duration::from_secs(20),
++    )?;
++    assert!(evidence.contains("SNAPSHOT_VALUES_OK"), "{evidence}");
++    Ok(())
++}
+diff --git a/tests/check_snapshot_values.gd b/tests/check_snapshot_values.gd
+new file mode 100644
+index 0000000..64cd254
+--- /dev/null
++++ b/tests/check_snapshot_values.gd
+@@ -0,0 +1,54 @@
++extends SceneTree
++
++const SNAPSHOT = preload("res://addons/astrolabe/character/snapshot_values.gd")
++const CATALOG = preload("res://addons/astrolabe/character/armor_catalog.gd")
++const DEFINITION = preload("res://addons/astrolabe/character/armor_definition.gd")
++const PIECE = preload("res://addons/astrolabe/character/armor_piece.gd")
++
++func _initialize() -> void:
++	if not SNAPSHOT.keys({"version": 1, "catalog": "fix:/gameplay/armor"}, ["version", "catalog"]):
++		push_error("exact snapshot keys were rejected")
++		quit(1)
++		return
++	if SNAPSHOT.keys({"version": 1, "catalog": "fix:/gameplay/armor", "extra": 0}, ["version", "catalog"]):
++		push_error("extra snapshot key was accepted")
++		quit(1)
++		return
++	if SNAPSHOT.integer(1, -1, 1) != true or SNAPSHOT.integer(2, -1, 1):
++		push_error("integer range validation differs")
++		quit(1)
++		return
++	if SNAPSHOT.integer(1.0, 0, 2) or SNAPSHOT.integer(true, 0, 1):
++		push_error("non-integer snapshot value was accepted")
++		quit(1)
++		return
++
++	var piece: Resource = PIECE.new()
++	piece.set("source_key", "fix:/armor/pieces/0")
++	piece.set("broken", 1)
++	piece.set("strikes", 2)
++	var pieces: Array[Resource] = []
++	pieces.append(piece)
++	var definition: Resource = DEFINITION.new()
++	definition.set("source_key", "fix:/armor/definitions/0")
++	definition.set("pieces", pieces)
++	var definitions: Array[Resource] = []
++	definitions.append(definition)
++	var catalog: Resource = CATALOG.new()
++	catalog.set("definitions", definitions)
++	var copy: Resource = catalog.call("clone_for_scene")
++	var copy_definitions: Array[Resource] = copy.get("definitions")
++	var copy_definition: Resource = copy_definitions[0]
++	var copy_pieces: Array[Resource] = copy_definition.get("pieces")
++	var copy_piece: Resource = copy_pieces[0]
++	if copy == catalog or copy_definition == definition or copy_piece == piece:
++		push_error("catalog clone shared mutable Resources")
++		quit(1)
++		return
++	copy_piece.set("broken", 0)
++	if piece.get("broken") != 1 or copy_piece.get("broken") != 0:
++		push_error("catalog clone mutation crossed scene ownership")
++		quit(1)
++		return
++	print("SNAPSHOT_VALUES_OK")
++	quit(0)
+diff --git a/godot/tests/new_game_smoke.gd b/godot/tests/new_game_smoke.gd
+index 2cf6598..0f29583 100644
+--- a/godot/tests/new_game_smoke.gd
++++ b/godot/tests/new_game_smoke.gd
+@@ -106,7 +106,7 @@ func _record_transition_completed(level: String, entry: String) -> void:
+         "loading":bool(session.get("loading")) if session != null else true,
+         "loading_stage":str(session.get("loading_stage")) if session != null else "",
+         "mana":int(magick.get("current_points")) if magick != null else -1,
+-        "position":[actor.global_position.x, actor.global_position.y, actor.global_position.z] if actor != null else [])
++        "position":[actor.global_position.x, actor.global_position.y, actor.global_position.z] if actor != null else []})
+ 
+ func _record_transition_failed(level: String, message: String) -> void:
+     transition_events.append({"event":"failed","level":level,"message":message,"observed_at_ms":Time.get_ticks_msec()})
