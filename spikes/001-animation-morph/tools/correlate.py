@@ -95,6 +95,17 @@ class Models:
         self.cache[mesh_path] = model
         return model
 
+    def asset(self, reference):
+        """Any Rete asset value by its role URI (fix:/... or level:/...)."""
+        if ":/" not in reference:
+            return None
+        role, rest = reference.split(":/", 1)
+        for level, root in self.rete_roots.items():
+            path = os.path.join(root, "fix" if role == "fix" else f"levels/{level}", rest + ".rete")
+            if os.path.exists(path):
+                return msgpack_lite.unpack(open(path, "rb").read())["value"]
+        return None
+
     def texture(self, material_ref, any_root):
         if material_ref in self.materials:
             return self.materials[material_ref]
@@ -292,6 +303,59 @@ def corner_map(base, other, base_model, other_model):
             return None
         maps.append({"surface": a["name"], "corners": mapping, "same_corner": same_corner})
     return maps
+
+
+def tween_gates(models, clip_name, clip):
+    """Per channel, which frame intervals the ORIGINAL engine's (dormant)
+    interpolation would have admitted for the channel's transform.
+
+    Static reading of GAM_PlayAnim: 00436810 admits an interval only when the
+    next frame uses the same hierarchy table, and at the last frame only when
+    the state's next state is itself; 00436990 pairs the current sample with the
+    next frame's sample in the SAME column and requires the same channel and
+    kind; 004330f0 interpolates object-kind samples only; 004369e0 returns the
+    current or next matrix unchanged when either sample has no matrix.
+    Hierarchy tables are compared by value here (the engine compares pointers).
+
+    Returns {godot channel key: "0101..."} with one flag per frame f for the
+    interval f -> f+1 (the last flag is the wrap to frame 0), or None when the
+    source clip is unavailable.
+    """
+    animation = models.asset(clip.get("source_animation") or "")
+    if animation is None or len(animation["frames"]) != clip["frames"]:
+        return None
+    frames = animation["frames"]
+    samples = animation["samples"]
+    count = len(frames)
+    state = int(clip_name.rsplit("_", 1)[1])
+    self_loop = clip.get("source_state_next", -1) == state
+    gates = {}
+    for index, frame in enumerate(frames):
+        target = index + 1
+        wrap = target == count
+        if wrap:
+            target = 0
+        nxt = frames[target]
+        admitted = count > 1 and frame["hierarchy"] == nxt["hierarchy"] and (not wrap or self_loop)
+        occurrences = collections.Counter()
+        for column, sample_index in enumerate(frame["samples"]):
+            sample = samples[sample_index]
+            channel = sample["channel"]
+            if channel is None:
+                continue
+            key = str(channel + 256 * occurrences[channel])
+            occurrences[channel] += 1
+            ok = admitted and column < len(nxt["samples"])
+            if ok:
+                other = samples[nxt["samples"][column]]
+                ok = (
+                    other["channel"] == channel
+                    and sample["kind"] == "Object" and other["kind"] == "Object"
+                    and sample["transform"] is not None and other["transform"] is not None
+                )
+            flags = gates.setdefault(key, ["0"] * count)
+            flags[index] = "1" if ok else "0"
+    return {key: "".join(flags) for key, flags in gates.items()}
 
 
 def expand(runs):
@@ -579,12 +643,26 @@ def main():
             totals["rigs_with_exact_group"] += 1
         if any(g["kind"] == "close" for g in groups):
             totals["rigs_with_close_group"] += 1
+        gates = {}
+        gate_totals = collections.Counter()
+        if groups:
+            for clip_name, clip in rig["clips"].items():
+                clip_gates = tween_gates(models, clip_name, clip)
+                if clip_gates is None:
+                    gate_totals["clips_without_source"] += 1
+                    continue
+                gates[clip_name] = clip_gates
+                for flags in clip_gates.values():
+                    gate_totals["intervals"] += len(flags)
+                    gate_totals["admitted"] += flags.count("1")
         rigs_out.append({
             "key": rig["key"],
             "level": rig["level"],
             "family": rig["family"],
             "library": rig["library"],
             "actors": rig["actors"],
+            "tween_gates": gates,
+            "tween_gate_totals": dict(gate_totals),
             "slots": {slot: {"mesh": slot_mesh[slot], "payload": slot_payload[slot]} for slot in used_slots},
             "ineligible": {mesh: reason for mesh, reason in ineligible.items()},
             "groups": groups,

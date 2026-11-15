@@ -19,6 +19,7 @@ func run() -> void:
     facts["display"] = DisplayServer.get_name()
     blend_shape_storage()
     blend_shape_track()
+    key_transition_step()
     transform_interpolation()
     inherited_scene()
     uid_determinism()
@@ -156,6 +157,42 @@ func blend_shape_track() -> void:
         mixer[str(time)] = instance.get_blend_shape_value(0)
     facts["animation_player_nearest_blend_shape_values"] = mixer
     root.queue_free()
+
+## A key's transition of 0 inside a linearly interpolated track: does the value
+## hold until the next key (a native per-interval step, no extra hold key)?
+func key_transition_step() -> void:
+    var animation := Animation.new()
+    animation.length = 1.5
+    var blend := animation.add_track(Animation.TYPE_BLEND_SHAPE)
+    animation.track_set_path(blend, NodePath("Mesh:shape"))
+    animation.track_set_interpolation_type(blend, Animation.INTERPOLATION_LINEAR)
+    var value := animation.add_track(Animation.TYPE_VALUE)
+    animation.track_set_path(value, NodePath(".:position"))
+    animation.track_set_interpolation_type(value, Animation.INTERPOLATION_LINEAR)
+    for key in 3:
+        animation.blend_shape_track_insert_key(blend, 0.5 * key, float(key))
+        animation.track_insert_key(value, 0.5 * key, Vector3(key, 0, 0))
+    # First interval held, second interval tweened.
+    animation.track_set_key_transition(blend, 0, 0.0)
+    animation.track_set_key_transition(value, 0, 0.0)
+    var samples := {}
+    for time in [0.0, 0.25, 0.4999, 0.5, 0.75, 1.0]:
+        samples[str(time)] = [animation.blend_shape_track_interpolate(blend, time), (animation.value_track_interpolate(value, time) as Vector3).x]
+    facts["linear_track_key_transition_zero_then_one"] = samples
+    # Does a key inserted very close to an existing key replace it?
+    var close := Animation.new()
+    close.length = 20.0
+    var track := close.add_track(Animation.TYPE_VALUE)
+    close.track_set_path(track, NodePath(".:position"))
+    close.track_insert_key(track, 10.0, Vector3.ZERO)
+    close.track_insert_key(track, 10.0 - 0.0001, Vector3.ONE)
+    var early := Animation.new()
+    early.length = 20.0
+    var early_track := early.add_track(Animation.TYPE_VALUE)
+    early.track_set_path(early_track, NodePath(".:position"))
+    early.track_insert_key(early_track, 1.0, Vector3.ZERO)
+    early.track_insert_key(early_track, 1.0 - 0.0001, Vector3.ONE)
+    facts["keys_after_inserting_0_0001s_before_a_key"] = {"at_10s": close.track_get_key_count(track), "at_1s": early.track_get_key_count(early_track)}
 
 ## A value track of Transform3D at and between keys, for a sheared basis.
 func transform_interpolation() -> void:

@@ -4,8 +4,6 @@ extends RefCounted
 const OUT_ROOT := "res://modern/animation-morph"
 const GENERATOR := "astrolabe-spike-animation-morph"
 const GENERATOR_VERSION := 1
-## A hold key sits this far before a frame boundary that must not be tweened.
-const HOLD_EPSILON := 0.0001
 
 ## Native key times are stored as 32-bit floats; classic keys are `k / fps`
 ## rounded that way. New keys use the same rounding so both switch together.

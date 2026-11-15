@@ -17,7 +17,10 @@ const Lib := preload("res://spike/morph_lib.gd")
 
 var manifest := {}
 var summary := {"rigs": [], "meshes": 0, "clips_morph": 0, "clips_smooth": 0, "checks": {}}
-var smooth_max_jump := 1.0
+## Opt-in only: let the tweened library also use tolerance-admitted "close"
+## groups (base UVs and topology). Off by default: tweening then never alters a
+## source keyframe.
+var include_close := false
 
 func _init() -> void:
     quit(run())
@@ -44,8 +47,7 @@ func run() -> int:
                 report_path = args[i + 1]; i += 1
             "--tag":
                 tag = args[i + 1]; i += 1
-            "--smooth-max-jump":
-                smooth_max_jump = float(args[i + 1]); i += 1
+            "--include-close": include_close = true
         i += 1
     var started := Time.get_ticks_msec()
     var correlation: Dictionary = Lib.read_json(correlation_path)
@@ -55,7 +57,7 @@ func run() -> int:
         "generator_version": Lib.GENERATOR_VERSION,
         "godot": Engine.get_version_info().string,
         "tag": tag,
-        "options": {"modes": modes, "close_tolerances": correlation.close_tolerances, "dropped": correlation.dropped, "smooth_max_jump": smooth_max_jump},
+        "options": {"modes": modes, "close_tolerances": correlation.close_tolerances, "dropped": correlation.dropped, "tween_uses_close_groups": include_close},
         "correlation_rule": correlation.rule,
         "assets": {},
     }
@@ -127,6 +129,7 @@ func convert_rig(rig: Dictionary, modes: Array) -> Dictionary:
         group_by_id[group.id] = group
     var mesh_paths := {}
     for group in rig.groups:
+        if group.kind != "exact" and not include_close: continue
         if group.has("same_as"):
             mesh_paths[group.id] = mesh_paths[group.same_as]
             continue
@@ -318,6 +321,7 @@ func group_nodes(rig: Dictionary) -> Dictionary:
             for slot in group.shapes[index].slots: slots[int(slot)] = index
         var shape_names := []
         for shape in group.shapes: shape_names.append(shape.name)
+        if group.kind != "exact" and not include_close: continue
         for channel in group.channels:
             var entry := {"node": node_id, "group": group.id, "kind": group.kind, "slots": slots, "shapes": shape_names, "members": slots.size()}
             if group.kind == "exact":
@@ -344,11 +348,20 @@ func node_for(nodes: Dictionary, mode: String, channel: String, slot: int) -> Va
             best = entry
     return best
 
+## Source-documented admission of the interval frame -> frame + 1 (the last
+## flag is the wrap to frame 0) for one channel's transform, from correlate.py.
+func gate(gates: Variant, channel: String, frame: int) -> bool:
+    if not (gates is Dictionary) or not gates.has(channel): return false
+    var flags: String = gates[channel]
+    return frame < flags.length() and flags[frame] == "1"
+
 func build_clip(classic: Animation, rig: Dictionary, nodes: Dictionary, mode: String, signature: PackedStringArray) -> Animation:
     var fps := float(classic.get_meta("source_fps", 0.0))
     var frames := int(classic.get_meta("source_frames", 1))
     var times := Lib.frame_times(frames, fps)
     var looped := classic.loop_mode != Animation.LOOP_NONE
+    var tween := mode == "smooth"
+    var gates: Variant = rig.tween_gates.get(str(classic.resource_name)) if tween else null
     # Plan per channel: which node (if any) represents each frame.
     var plans := {}
     var covered := 0
@@ -363,12 +376,17 @@ func build_clip(classic: Animation, rig: Dictionary, nodes: Dictionary, mode: St
                 any = true
                 covered += 1
         if any: plans[channel] = {"slots": slots, "chosen": chosen}
-    if covered == 0: return null
+    # A stepped alternate exists only where a group node takes over frames. A
+    # tweened alternate also exists for a clip whose part transforms can tween.
+    var transform_tweens := 0
+    if tween and fps > 0.0 and gates is Dictionary:
+        for channel in gates: transform_tweens += (gates[channel] as String).count("1")
+    if covered == 0 and transform_tweens == 0: return null
     var animation := classic.duplicate(false) as Animation
     animation.resource_path = ""
     animation.set_meta("morph_mode", mode)
     animation.set_meta("morph_covered_channel_frames", covered)
-    var tween := mode == "smooth"
+    var stats := {"mesh_swaps": 0, "mesh_swaps_tweened": 0, "mesh_swaps_stepped_incompatible_geometry": 0, "mesh_swaps_stepped_source_conditions": 0}
     for channel in nodes.all:
         var plan: Variant = plans.get(channel)
         # Every group node of the rig is keyed in every alternate clip, so a node
@@ -384,7 +402,7 @@ func build_clip(classic: Animation, rig: Dictionary, nodes: Dictionary, mode: St
             step_track(animation, node_path + ":visible", times, visible)
             if not used: continue
             signature.append("%s %s" % [animation.resource_name, node_path])
-            # Source opacity on the frames this node covers (255 opaque).
+            # Source opacity on the frames this node covers (255 opaque); stepped in every mode.
             var opacity := Lib.frame_values(classic, "Channels/channel_%s:active_opacity" % channel, times, 255)
             var transparency := []
             var translucent := false
@@ -393,23 +411,30 @@ func build_clip(classic: Animation, rig: Dictionary, nodes: Dictionary, mode: St
                 transparency.append(value)
                 translucent = translucent or value != 0.0
             if translucent: step_track(animation, node_path + ":transparency", times, transparency)
+            # A mesh interval tweens only between two frames of the SAME group
+            # node (compatible geometry) and only where the source conditions
+            # admit the channel's transform as well; otherwise it stays stepped.
+            var tweens := []
+            for frame in frames:
+                var chosen: Variant = plan.chosen[frame]
+                var next_chosen: Variant = plan.chosen[(frame + 1) % frames]
+                var same_node: bool = chosen != null and next_chosen != null and chosen.node == entry.node and next_chosen.node == entry.node
+                tweens.append(tween and same_node and gate(gates, channel, frame) and (frame + 1 < frames or looped))
             for shape in (entry.shapes as Array).size():
                 var weights := []
-                var tweens := []
                 for frame in frames:
                     var chosen: Variant = plan.chosen[frame]
                     var on: bool = chosen != null and chosen.node == entry.node and int(chosen.slots[plan.slots[frame]]) == shape
                     weights.append(1.0 if on else 0.0)
-                    var next := (frame + 1) % frames
-                    var next_chosen: Variant = plan.chosen[next]
-                    tweens.append(tween and chosen != null and next_chosen != null and chosen.node == entry.node and next_chosen.node == entry.node and (frame + 1 < frames or looped))
                 var path := "%s:%s" % [node_path, entry.shapes[shape]]
                 var track := animation.add_track(Animation.TYPE_BLEND_SHAPE)
                 animation.track_set_path(track, NodePath(path))
                 if tween:
                     animation.track_set_interpolation_type(track, Animation.INTERPOLATION_LINEAR)
-                    var keys := linear_keys(times, animation.length, weights, tweens, looped)
-                    for key in keys.keys: animation.blend_shape_track_insert_key(track, key[0], key[1])
+                    var keys := linear_keys(times, weights, tweens)
+                    for key in keys.keys:
+                        var index := animation.blend_shape_track_insert_key(track, key[0], key[1])
+                        animation.track_set_key_transition(track, index, key[2])
                     animation.track_set_interpolation_loop_wrap(track, keys.wrap)
                 else:
                     animation.track_set_interpolation_type(track, Animation.INTERPOLATION_NEAREST)
@@ -429,7 +454,28 @@ func build_clip(classic: Animation, rig: Dictionary, nodes: Dictionary, mode: St
         for frame in frames:
             if frame == 0 or parts[frame] != parts[frame - 1]:
                 animation.track_insert_key(part_track, times[frame], parts[frame])
-    if tween: tween_transforms(animation, times, frames, looped)
+    if tween:
+        # What the tweened clip does with every frame-to-frame mesh change of the
+        # rig's multi-mesh channels, so a stepped fallback is never called tweened.
+        for channel in rig.channels:
+            var slots := Lib.frame_slots(classic, channel, times)
+            var plan: Variant = plans.get(channel)
+            for frame in frames:
+                var next := (frame + 1) % frames
+                if frame + 1 == frames and not looped: continue
+                if slots[frame] < 0 or slots[next] < 0 or slots[frame] == slots[next]: continue
+                stats.mesh_swaps += 1
+                var a: Variant = plan.chosen[frame] if plan != null else null
+                var b: Variant = plan.chosen[next] if plan != null else null
+                if a == null or b == null or a.node != b.node:
+                    stats.mesh_swaps_stepped_incompatible_geometry += 1
+                elif not gate(gates, channel, frame):
+                    stats.mesh_swaps_stepped_source_conditions += 1
+                else:
+                    stats.mesh_swaps_tweened += 1
+        var transforms := tween_transforms(animation, times, frames, looped, gates)
+        for name in stats: animation.set_meta("tween_" + name, stats[name])
+        for name in transforms: animation.set_meta("tween_" + name, transforms[name])
     return animation
 
 ## A stepped native value track from per-frame values (key only on change).
@@ -443,54 +489,64 @@ func step_track(animation: Animation, path: String, times: PackedFloat64Array, v
         if frame == 0 or values[frame] != values[frame - 1]:
             animation.track_insert_key(track, times[frame], values[frame])
 
-## Keys for a linearly interpolated track that reaches each frame's value at
-## the frame's own time and holds across intervals that must not be tweened.
-func linear_keys(times: PackedFloat64Array, length: float, values: Array, tweens: Array, looped: bool) -> Dictionary:
+## Keys for a linearly interpolated track that is exactly each frame's value at
+## the frame's own time, tweens across the admitted intervals and holds across
+## the others. A held interval is a key with transition 0, which Godot keeps
+## constant until the next key (measured in engine_facts.gd); no extra keys and
+## no time offsets are involved. `tweens[f]` is the interval f -> f + 1; the last
+## entry is the wrap to frame 0. Each key is [time, value, transition].
+func linear_keys(times: PackedFloat64Array, values: Array, tweens: Array) -> Dictionary:
     var keys := []
     var count := values.size()
-    var wraps: bool = looped and count > 1 and bool(tweens[count - 1]) and values[0] != values[count - 1]
+    var wraps: bool = count > 1 and bool(tweens[count - 1]) and values[0] != values[count - 1]
     for frame in count:
         var previous_same: bool = frame > 0 and values[frame - 1] == values[frame]
         var next_same: bool = (values[frame + 1] == values[frame]) if frame + 1 < count else not wraps
         if frame == 0 or not (previous_same and next_same):
-            keys.append([times[frame], values[frame]])
-        if frame + 1 < count and not tweens[frame] and values[frame + 1] != values[frame]:
-            keys.append([Lib.f32(times[frame + 1] - Lib.HOLD_EPSILON), values[frame]])
-    if not wraps and count > 1 and values[count - 1] != values[0] and looped:
-        keys.append([Lib.f32(length - Lib.HOLD_EPSILON), values[count - 1]])
+            keys.append([times[frame], values[frame], 1.0 if tweens[frame] else 0.0])
     return {"keys": keys, "wrap": wraps}
 
-## Opt-in smoothing of channel transforms. A Transform3D key is replaced by four
-## Vector3 keys (basis columns and origin): component-wise interpolation keeps
-## every source key exact, including sheared and stretched bases, where Godot's
-## own Transform3D interpolation decomposes the basis and alters the key itself.
-func tween_transforms(animation: Animation, times: PackedFloat64Array, frames: int, looped: bool) -> void:
+## Opt-in tweening of channel transforms, on the intervals the source's own
+## (dormant) interpolation conditions admit and nowhere else.
+##
+## A Transform3D key is replaced by four Vector3 keys (basis columns and
+## origin). Component-wise interpolation keeps every source key exact, including
+## sheared and stretched bases, where Godot's Transform3D interpolation
+## decomposes the basis and alters the key itself (measured in engine_facts.gd).
+## It is NOT the original interpolator, which blends a sample's local
+## quaternion, scale diagonal and translation before the hierarchy is composed.
+func tween_transforms(animation: Animation, times: PackedFloat64Array, frames: int, looped: bool, gates: Variant) -> Dictionary:
+    var result := {"transform_intervals_tweened": 0, "transform_changes_held": 0, "transform_channels_tweened": 0}
     var targets := []
     for track in animation.get_track_count():
         if animation.track_get_type(track) != Animation.TYPE_VALUE: continue
         var path := str(animation.track_get_path(track))
-        if path.begins_with("Channels/channel_") and path.ends_with(":transform") and path.count("/") == 1:
-            targets.append(track)
-    targets.reverse()
-    var converted := []
-    for track in targets:
-        var path := str(animation.track_get_path(track))
+        if not (path.begins_with("Channels/channel_") and path.ends_with(":transform") and path.count("/") == 1): continue
+        var channel := path.get_slice(":", 0).trim_prefix("Channels/channel_")
         var values := []
         for time in times:
             values.append(animation.value_track_interpolate(track, time))
-        animation.remove_track(track)
-        converted.append([path, values])
-    for item in converted:
-        var path: String = item[0]
-        var values: Array = item[1]
         var tweens := []
+        var any := false
         for frame in frames:
-            var a: Transform3D = values[frame]
-            var b: Transform3D = values[(frame + 1) % frames]
-            var ok := absf(a.basis.determinant()) > 0.000001 and absf(b.basis.determinant()) > 0.000001
-            ok = ok and a.origin.distance_to(b.origin) <= smooth_max_jump
-            ok = ok and (frame + 1 < frames or looped)
+            var changes: bool = values[frame] != values[(frame + 1) % frames]
+            var ok := gate(gates, channel, frame) and (frame + 1 < frames or looped)
             tweens.append(ok)
+            if changes and (frame + 1 < frames or looped):
+                if ok:
+                    result.transform_intervals_tweened += 1
+                    any = true
+                else:
+                    result.transform_changes_held += 1
+        # A channel with nothing to tween keeps its classic stepped track untouched.
+        if any: targets.append([track, path, values, tweens])
+    targets.reverse()
+    for item in targets: animation.remove_track(item[0])
+    for item in targets:
+        var path: String = item[1]
+        var values: Array = item[2]
+        var tweens: Array = item[3]
+        result.transform_channels_tweened += 1
         for part in ["basis:x", "basis:y", "basis:z", "origin"]:
             var components := []
             for value in values:
@@ -504,9 +560,10 @@ func tween_transforms(animation: Animation, times: PackedFloat64Array, frames: i
             animation.track_set_path(track, NodePath("%s:%s" % [path, part]))
             animation.track_set_interpolation_type(track, Animation.INTERPOLATION_LINEAR)
             animation.value_track_set_update_mode(track, Animation.UPDATE_CONTINUOUS)
-            var keys := linear_keys(times, animation.length, components, tweens, looped)
-            for key in keys.keys: animation.track_insert_key(track, key[0], key[1])
+            var keys := linear_keys(times, components, tweens)
+            for key in keys.keys: animation.track_insert_key(track, key[0], key[1], key[2])
             animation.track_set_interpolation_loop_wrap(track, keys.wrap)
+    return result
 
 ## An inherited scene of the accepted actor scene: the classic nodes and the
 ## classic default library stay as they are; group nodes and the alternate

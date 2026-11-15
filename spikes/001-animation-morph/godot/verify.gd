@@ -181,10 +181,7 @@ func run() -> int:
     player_b.remove_animation_library(&"")
     player_b.add_animation_library(&"", classic_library)
 
-    # 5. Smooth (opt-in): what it changes. At source frame times the pose of
-    #    exact groups is the frame itself; close groups keep base UVs/topology.
-    if player_b.has_animation_library(&"smooth"):
-        report["smooth_opt_in"] = smooth_report(classic, alternate, player_a, player_b, channels, shape_maps, coverage.slice(0, maxi(full_clips, 6)))
+    # The opt-in tweened library has its own checks in verify_tween.gd.
     report["seconds"] = (Time.get_ticks_msec() - started) / 1000.0
     Lib.write_json(out, report)
     print("verify %s: morph stepped %d samples over %d clips, %d mismatching; whole actor %d/%d mismatching; runtime advance %d/%d mismatching; max position error %s" % [
@@ -302,49 +299,3 @@ func same_track(a: Animation, track_a: int, b: Animation, track_b: int) -> bool:
         if a.track_get_key_time(track_a, key) != b.track_get_key_time(track_b, key): return false
         if var_to_str(a.track_get_key_value(track_a, key)) != var_to_str(b.track_get_key_value(track_b, key)): return false
     return true
-
-func smooth_report(classic: Node3D, alternate: Node3D, player_a: AnimationPlayer, player_b: AnimationPlayer, channels: Dictionary, shape_maps: Dictionary, clips: Array) -> Dictionary:
-    var library := player_b.get_animation_library(&"smooth")
-    var at_frames := {"samples": 0, "vertices_paired": 0, "max_position_error": 0.0, "sum_squared_position_error": 0.0,
-        "max_normal_error_degrees": 0.0, "uv_mismatches": 0, "material_mismatches": 0,
-        "whole_actor_samples": 0, "whole_actor_identical_samples": 0, "max_channel_origin_error": 0.0, "max_channel_basis_error": 0.0}
-    var between := {"samples": 0, "max_channel_origin_shift": 0.0, "max_vertex_shift": 0.0}
-    var listed := []
-    for item in clips:
-        var name := StringName(item[1])
-        if not library.has_animation(name): continue
-        var animation := library.get_animation(name)
-        var fps := float(animation.get_meta("source_fps", 0.0))
-        var frames := int(animation.get_meta("source_frames", 1))
-        if fps <= 0.0: continue
-        var times := Lib.frame_times(frames, fps)
-        listed.append(str(name))
-        player_a.play(name)
-        player_b.play(StringName("smooth/" + name))
-        for frame in frames:
-            player_a.seek(times[frame], true, true)
-            player_b.seek(times[frame], true, true)
-            at_frames.samples += 1
-            paired_errors(classic, alternate, channels, shape_maps, at_frames)
-            at_frames.whole_actor_samples += 1
-            if Lib.triangle_keys(classic) == Lib.triangle_keys(alternate): at_frames.whole_actor_identical_samples += 1
-            for channel in classic.get_node("Channels").get_children():
-                var other := alternate.get_node("Channels").get_node(str(channel.name)) as Node3D
-                at_frames.max_channel_origin_error = maxf(at_frames.max_channel_origin_error, (channel as Node3D).transform.origin.distance_to(other.transform.origin))
-                for column in 3:
-                    at_frames.max_channel_basis_error = maxf(at_frames.max_channel_basis_error, ((channel as Node3D).transform.basis[column] - other.transform.basis[column]).length())
-            # Half way to the next frame: how far the tween is from the held pose.
-            var middle: float = minf(times[frame] + 0.5 / fps, animation.length - 0.000001)
-            player_a.seek(middle, true, true)
-            player_b.seek(middle, true, true)
-            between.samples += 1
-            for channel in classic.get_node("Channels").get_children():
-                var other := alternate.get_node("Channels").get_node(str(channel.name)) as Node3D
-                between.max_channel_origin_shift = maxf(between.max_channel_origin_shift, (channel as Node3D).transform.origin.distance_to(other.transform.origin))
-            var shift := {"vertices_paired": 0, "max_position_error": 0.0, "sum_squared_position_error": 0.0, "max_normal_error_degrees": 0.0, "uv_mismatches": 0, "material_mismatches": 0}
-            paired_errors(classic, alternate, channels, shape_maps, shift)
-            between.max_vertex_shift = maxf(between.max_vertex_shift, shift.max_position_error)
-    at_frames["rms_position_error"] = sqrt(at_frames.sum_squared_position_error / maxf(1.0, float(at_frames.vertices_paired)))
-    at_frames.erase("sum_squared_position_error")
-    return {"clips": listed, "at_source_frame_times": at_frames, "half_way_between_frames": between,
-        "note": "UV mismatches at frame times come from close groups, which keep the base frame's UVs and topology; they are the measured cost of the opt-in look, not a parity claim."}

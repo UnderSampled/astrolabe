@@ -176,6 +176,8 @@ func describe_clips(library_path: String, channels: Array) -> Dictionary:
             "length": animation.length,
             "loop": animation.loop_mode,
             "tracks": animation.get_track_count(),
+            "source_animation": str(animation.get_meta("source_animation", "")),
+            "source_state_next": int(animation.get_meta("source_state_next", -1)),
             "channels": {},
             "opacity": {},
         }

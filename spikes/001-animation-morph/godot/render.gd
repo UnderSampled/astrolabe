@@ -10,7 +10,7 @@ extends SceneTree
 ##       --rig <key> [--clip state_N] [--substeps 4] [--size 384] [--yaw 0.7] --out <absolute dir>
 
 const Lib := preload("res://spike/morph_lib.gd")
-const MODES := ["classic", "morph", "smooth"]
+var MODES := ["classic", "morph", "smooth"]
 
 func _initialize() -> void:
     var code := await run()
@@ -30,6 +30,11 @@ func run() -> int:
     var settle := 1
     var unshaded := false
     var write_frames := true
+    var focus := "actor"
+    var zoom := 1.0
+    # Diagnosis only (in memory, nothing saved): "base" drops the union bounds
+    # of the morph meshes, "sorted" also pins every mesh instance's sort offset.
+    var experiment_bounds := ""
     var i := 0
     while i < args.size():
         match args[i]:
@@ -49,7 +54,15 @@ func run() -> int:
                 loops = int(args[i + 1]); i += 1
             "--out":
                 out = args[i + 1]; i += 1
+            "--panels":
+                MODES = Array(args[i + 1].split(",")); i += 1
+            "--focus":
+                focus = args[i + 1]; i += 1
+            "--zoom":
+                zoom = float(args[i + 1]); i += 1
             "--unshaded": unshaded = true
+            "--experiment-bounds":
+                experiment_bounds = args[i + 1]; i += 1
             "--no-frames": write_frames = false
             "--settle":
                 settle = int(args[i + 1]); i += 1
@@ -69,10 +82,10 @@ func run() -> int:
     var alternate_path := "%s/actors/%s" % [directory, classic_path.get_file()]
 
     var window := get_root()
-    window.size = Vector2i(size * 3, size + 28)
+    window.size = Vector2i(size * MODES.size(), size + 28)
     var background := ColorRect.new()
     background.color = Color(0.08, 0.08, 0.1)
-    background.size = Vector2(size * 3, size + 28)
+    background.size = Vector2(size * MODES.size(), size + 28)
     window.add_child(background)
     var views := {}
     var actors := {}
@@ -109,12 +122,17 @@ func run() -> int:
         window.add_child(rect)
         var label := Label.new()
         label.position = Vector2(size * index + 8, 4)
-        label.text = {"classic": "classic: original frame meshes (default)", "morph": "morph: blend shapes, stepped keys", "smooth": "smooth: tweened (opt-in)"}[mode]
+        label.text = {"classic": "original frames, stepped (default)", "morph": "morph targets, stepped keys", "smooth": "morph targets, tweened (opt-in)"}[mode]
         label.add_theme_font_size_override("font_size", 13)
         window.add_child(label)
         views[mode] = viewport
         actors[mode] = actor
         players[mode] = actor.get_node("AnimationPlayer")
+    if not experiment_bounds.is_empty():
+        for mode in MODES:
+            for node in (actors[mode] as Node).get_node("Channels").find_children("*", "MeshInstance3D", true, false):
+                var instance := node as MeshInstance3D
+                if instance.has_meta("morph_group") and instance.mesh != null: (instance.mesh as ArrayMesh).custom_aabb = AABB()
     await process_frame
     # Frames elapse between a seek and its capture. The runtime's own per-frame
     # advance must not move the pose in between, so it is switched off after
@@ -123,13 +141,13 @@ func run() -> int:
         (actors[mode] as Node).set_process(false)
         (actors[mode] as Node).set_physics_process(false)
 
-    var alternate_player := players.morph as AnimationPlayer
+    var alternate_player := players[MODES[MODES.size() - 1]] as AnimationPlayer
     if clip.is_empty():
         var best := -1
-        var library := alternate_player.get_animation_library(&"morph")
+        var library := alternate_player.get_animation_library(&"smooth")
         for name in library.get_animation_list():
             var animation := library.get_animation(name)
-            var swaps := covered_swaps(animation, rig)
+            var swaps := int(animation.get_meta("tween_mesh_swaps_tweened", 0))
             if float(animation.get_meta("source_fps", 0.0)) > 0.0 and swaps > best:
                 best = swaps
                 clip = str(name)
@@ -139,22 +157,29 @@ func run() -> int:
     var times := Lib.frame_times(frames, fps)
     var names := {"classic": clip, "morph": clip, "smooth": clip}
     for mode in ["morph", "smooth"]:
-        if (players[mode] as AnimationPlayer).has_animation(StringName("%s/%s" % [mode, clip])):
+        if MODES.has(mode) and (players[mode] as AnimationPlayer).has_animation(StringName("%s/%s" % [mode, clip])):
             names[mode] = "%s/%s" % [mode, clip]
     for mode in MODES:
         (players[mode] as AnimationPlayer).play(StringName(names[mode]))
 
     # Frame the actor over the whole clip with one fixed camera per view.
+    # `--focus morph` frames only the channels that have morph groups.
+    var only := {}
+    if focus == "morph":
+        for group in rig.groups:
+            if group.kind == "exact":
+                for channel in group.channels: only[channel] = true
     var bounds := AABB()
     var first := true
     for frame in frames:
         (players.classic as AnimationPlayer).seek(times[frame], true, true)
-        for drawn in Lib.drawn_instances(actors.classic):
+        for drawn in Lib.drawn_instances(actors.classic, only):
             var box: AABB = drawn.transform * (drawn.node as MeshInstance3D).get_aabb()
             bounds = box if first else bounds.merge(box)
             first = false
+    (players.classic as AnimationPlayer).seek(0.0, true, true)
     var center := bounds.get_center()
-    var radius := maxf(bounds.size.length() * 0.5, 0.05)
+    var radius := maxf(bounds.size.length() * 0.5, 0.05) / zoom
     for mode in MODES:
         var camera := Camera3D.new()
         camera.projection = Camera3D.PROJECTION_ORTHOGONAL
@@ -185,7 +210,7 @@ func run() -> int:
                 for wait in settle:
                     await process_frame
                     await RenderingServer.frame_post_draw
-                if loop == 0:
+                if loop == 0 and MODES.has("classic") and MODES.has("morph") and MODES.has("smooth"):
                     var classic_image := (views.classic as SubViewport).get_texture().get_image()
                     var morph_image := (views.morph as SubViewport).get_texture().get_image()
                     var difference := image_difference(classic_image, morph_image)
@@ -214,7 +239,8 @@ func run() -> int:
                     composite.save_png("%s/frame_%04d.png" % [out, index])
                 index += 1
     report.frames_written = index
-    Lib.write_json("res://report/render-%s-%s%s.json" % [key, clip, "-unshaded" if unshaded else ""], report)
+    report["experiment_bounds"] = experiment_bounds
+    if MODES.size() == 3: Lib.write_json("res://report/render-%s-%s%s%s.json" % [key, clip, "-unshaded" if unshaded else "", "-experiment-" + experiment_bounds if not experiment_bounds.is_empty() else ""], report)
     print("render %s %s: %d frames, classic-vs-morph at source frames %d/%d identical (max diff %s), between frames %d/%d identical; smooth identical at %d/%d source frames" % [
         key, clip, index, report.at_source_frames.identical, report.at_source_frames.compared, str(report.at_source_frames.max_channel_difference),
         report.between_frames.identical, report.between_frames.compared,
