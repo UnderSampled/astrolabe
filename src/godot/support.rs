@@ -5,7 +5,7 @@ use anyhow::{Context, Result, ensure};
 use serde::{Deserialize, Serialize};
 use std::{collections::BTreeMap, fs, path::Path};
 
-pub const INTERFACE: u32 = 105;
+pub const INTERFACE: u32 = 106;
 const PACKAGE: &str = "addons/astrolabe";
 const RECEIPT: &str = "addons/astrolabe/installed.json";
 
@@ -17,6 +17,18 @@ const SUPPORT: &[(&str, &[u8])] = assets![
     "addons/astrolabe/ui/map_name.gd.uid",
     "addons/astrolabe/ui/map_names.gd",
     "addons/astrolabe/ui/map_names.gd.uid",
+    "addons/astrolabe/ui/gameplay_interfaces.gd",
+    "addons/astrolabe/ui/gameplay_interfaces.gd.uid",
+    "addons/astrolabe/ui/gameplay_interface.gd",
+    "addons/astrolabe/ui/gameplay_interface.gd.uid",
+    "addons/astrolabe/ui/gameplay_interface_list.gd",
+    "addons/astrolabe/ui/gameplay_interface_list.gd.uid",
+    "addons/astrolabe/ui/gameplay_interface_item.gd",
+    "addons/astrolabe/ui/gameplay_interface_item.gd.uid",
+    "addons/astrolabe/ui/gameplay_interface_text.gd",
+    "addons/astrolabe/ui/gameplay_interface_text.gd.uid",
+    "addons/astrolabe/ui/gameplay_interface_animations.gd",
+    "addons/astrolabe/ui/gameplay_interface_animations.gd.uid",
     "addons/astrolabe/ui/map_object.gd",
     "addons/astrolabe/ui/map_object.gd.uid",
     "addons/astrolabe/ui/map_state.gd",

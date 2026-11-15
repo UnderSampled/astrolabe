@@ -102,6 +102,7 @@ pub use sector_export::write_sectors;
 
 mod dialogue;
 mod dialogue_presentation;
+mod gameplay_interface;
 mod hud;
 mod inventory;
 mod inventory_gameplay;

@@ -24,6 +24,7 @@ pub mod mechanics;
 
 pub mod environment;
 
+pub mod gameplay_interface;
 pub mod hud;
 pub mod inventory;
 pub mod inventory_gameplay;

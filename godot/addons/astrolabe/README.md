@@ -433,6 +433,15 @@ screen routes the configured `Button_Hit` action to `Proc_SelectDialog`. See
 `docs/astrolabe/ui.md` in the source
 repository for source API coverage, locale handling and remaining fidelity work.
 
+Interface 106 adds the level's GamePlay Interfaces. A generated level screen
+instances `levels/<level>/ui/gameplay_interfaces.tscn` in the canvas after the
+HUD; `ui/gameplay_interfaces.gd` (with `gameplay_interface.gd`,
+`gameplay_interface_list.gd`, `gameplay_interface_item.gd`,
+`gameplay_interface_text.gd` and `gameplay_interface_animations.gd`) implements
+the Proc_GPI calls on its Controls: show, set image, moving UV, rotation, text
+number and slide. Compiled code reaches it through the Brain's
+`source_gameplay_interfaces()`.
+
 `ui/menu/menu.gd` and `ui/menu/button.gd` provide native focus, texture states and
 short audio feedback for generated editable menus. `action_selected(StringName)`
 keeps application routing outside converter support. Inherit a generated menu

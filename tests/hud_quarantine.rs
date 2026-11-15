@@ -139,6 +139,7 @@ fn verified_hud_import_rete_roundtrip_and_godot_export() -> Result<()> {
         inventory: None,
         map_names: None,
         map_state: None,
+        gameplay_interfaces: vec![],
         hud: Some(AssetRef::from_path(hud_path.clone())),
         loading: None,
         global_actors: vec![],

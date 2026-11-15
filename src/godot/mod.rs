@@ -81,6 +81,7 @@ mod armor;
 mod character;
 mod sprite;
 
+mod gameplay_interface;
 mod light;
 mod loading;
 mod map_state;

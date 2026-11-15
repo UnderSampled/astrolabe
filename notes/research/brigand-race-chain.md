@@ -3,7 +3,7 @@
 Static trace, 2026-11-04, worktree at main 02e0f42. Nothing was run. Generated paths are under
 `godot/generated/hype/levels/brigand/` (G/ below: `ai/models/1800.gd` is `G/1800.gd:line`); runtime under
 `godot/addons/astrolabe/` (R/). Dialogue mechanics are in dialogue-answers.md and not repeated. Original evidence:
-`TestResults/stephen-linear-brigand-20261102/recording/events.jsonl` (2 Hz Hype samples) and frames (index ~ s-5).
+`TestResults/*-linear-brigand-20261102/recording/events.jsonl` (2 Hz Hype samples) and frames (index ~ s-5).
 
 ## Facts that correct the brief
 
@@ -35,7 +35,7 @@ Static trace, 2026-11-04, worktree at main 02e0f42. Nothing was run. Generated p
 | 838.2 | (210.6,-169.8,-14.3) n=30 a=378, glow (frame 834) | Last marker (168) reached; win. |
 | 839.2-841.7 | n=50 then 49 (walks to (214.9,-174.7), wp 17-1/104), then 48 | Hype 50/49 path driven by 1800 normal 6. |
 | 845-851 | n=61, 78, 90 | Reward animation (red potion upgrade; frame 841 shows a held gold object). |
-| 858-868 | n=28/48 at (214.9,-174.7); frame 855: "If you want, you can run the race again." Yes/No | `wellet_reussit`. Stephen chose No. |
+| 858-868 | n=28/48 at (214.9,-174.7); frame 855: "If you want, you can run the race again." Yes/No | `wellet_reussit`. UnderSampled chose No. |
 | 869.2 | Hype jumps to (192.8,-124.0,-15.0), Wellet's dialogue spot | `wellet_refus2` > completion 1800 normal 2: reset, Hype put back at the saved dsg_2. |
 | 870-893 | normal 4 idle at that spot | Back to normal gameplay. |
 
@@ -164,7 +164,7 @@ Hype source position, `Hype.dsg_56/14/30/123`, fade direction, pending dialogue 
 
 - 1892 start rule: needs the missing original start rule for 181 (R/behavior/behavior.gd `advance` gate; brigand-maliq-chain.md).
   Do not weaken the 1892 logic itself.
-- GPI hourglass: implement Proc_GPI_SetDraw/SetImage/MovingUV in R/ui/hud*.gd and the emitter (docs/astrolabe/full-game-ai-sites.md:115-120).
+- GPI hourglass: ported 2026-11-15 (notes/research/gameplay-interface.md); the STAND generic-4-349/350/353 marks above are from before. Not yet compared with the take's frames.
 - Camera states used by the win and reward: `source_camera.gd:487` (`source_change_state`), 1398's Camera_SetTargetPosition/SetPosition.
 - Marker action 2: family `characters/feucourse__b3617575/.../actions.gd` and its animation library (converter, not hand edits).
 

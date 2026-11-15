@@ -26,6 +26,9 @@ pub struct Scene {
     /// Fix map-screen state the AI writes: object flags, destinations, epoques.
     #[serde(default)]
     pub map_state: Option<MapState>,
+    /// The level's GamePlay Interfaces, in the list order the name lookups walk.
+    #[serde(default)]
+    pub gameplay_interfaces: Vec<super::gameplay_interface::GameplayInterface>,
     /// Source-derived Fix HUD projected into this level's saved screen scene.
     #[serde(default)]
     pub hud: Option<AssetRef<super::hud::HudPresentation>>,
@@ -227,6 +230,7 @@ impl Content for Scene {
         if let Some(loading) = &self.loading {
             loading.validate()?;
         }
+        super::gameplay_interface::validate(&self.gameplay_interfaces)?;
         if let Some(state) = &self.map_state {
             ensure!(
                 state.objects.len() == 100

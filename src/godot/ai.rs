@@ -3257,6 +3257,41 @@ fn statements(
                     ))
                 )?;
             }
+            Statement::GameplayInterface(call) => {
+                // 0053ef50 evaluates every operand as a raw word; the level's
+                // GameplayInterfaces node converts them as each callee does.
+                let mut values = Vec::new();
+                for value in call.expressions() {
+                    values.push(guarded_expression(out, value, model, depth, flow)?);
+                }
+                let method = match call {
+                    GameplayInterfaceCall::SetDraw { .. } => "source_set_draw",
+                    GameplayInterfaceCall::SetImage { .. } => "source_set_image",
+                    GameplayInterfaceCall::MovingUv { .. } => "source_moving_uv",
+                    GameplayInterfaceCall::Rotation { .. } => "source_rotation",
+                    GameplayInterfaceCall::SetTextNumber { .. } => "source_set_text_number",
+                    GameplayInterfaceCall::Slide { .. } => "source_slide",
+                };
+                let arguments = call
+                    .names()
+                    .into_iter()
+                    .map(quoted)
+                    .chain(values)
+                    .collect::<Vec<_>>()
+                    .join(", ");
+                let id = flow.local;
+                flow.local += 1;
+                // The source dereferences a name it does not find.
+                writeln!(
+                    out,
+                    "{pad}var gameplay_interfaces_{id}: Node = source_gameplay_interfaces()\n{pad}if gameplay_interfaces_{id} == null or not gameplay_interfaces_{id}.{method}({arguments}):\n{pad}    fail_unsupported({})\n{pad}    {exit}",
+                    quoted(&format!(
+                        "{} names a GamePlay Interface element this level lacks: {}",
+                        model.path,
+                        call.names().join(" / ")
+                    ))
+                )?;
+            }
             Statement::ActivateMapName { name, active } => {
                 let name = guarded_expression(out, name, model, depth, flow)?;
                 let local = flow.local;
@@ -6580,6 +6615,66 @@ mod source_position_tests {
         assert!(generated.contains("character().source_actor_node(\"level:/persos/world/0/34\")"));
         assert!(generated.contains("source_distance_to_waypoint(distance_receiver_"));
         assert!(generated.contains("requires a live distance receiver and resolved waypoint"));
+        Ok(())
+    }
+
+    #[test]
+    fn compiles_gameplay_interface_calls_with_their_names_and_raw_operands() -> anyhow::Result<()> {
+        use crate::model::ai::GameplayInterfaceCall;
+        let model = AiModel {
+            path: AssetPath::new("level:/ai/models/1800")?,
+            name: "Race".into(),
+            normal: Some(BehaviorSet {
+                behaviors: vec![Behavior {
+                    id: 0,
+                    rules: Vec::new(),
+                    schedule: Some(Script {
+                        statements: vec![
+                            Statement::GameplayInterface(GameplayInterfaceCall::SetDraw {
+                                interface: "sablier".into(),
+                                drawn: Expression::Integer(1),
+                            }),
+                            Statement::GameplayInterface(GameplayInterfaceCall::MovingUv {
+                                interface: "sablier".into(),
+                                list: "listglassup".into(),
+                                from: "fullglassup".into(),
+                                to: "emptyglassup".into(),
+                                milliseconds: Expression::Integer(60000),
+                            }),
+                            Statement::GameplayInterface(GameplayInterfaceCall::Rotation {
+                                interface: "boussole".into(),
+                                list: "aiguilles".into(),
+                                item: "brigand".into(),
+                                angle: Expression::Real(1.5),
+                                milliseconds: Expression::Integer(0),
+                            }),
+                            Statement::GameplayInterface(GameplayInterfaceCall::Slide {
+                                interface: "compteurnids".into(),
+                            }),
+                        ],
+                    }),
+                    unknown: [0; 3],
+                }],
+                default_behavior: Some(0),
+                action_capacity: 0,
+                unknown: [0; 3],
+            }),
+            reflex: None,
+            variables: Vec::new(),
+            designer_unknown: [0; 3],
+            unknown: [0; 4],
+        };
+        let generated = compile(&model, &[])?;
+        for call in [
+            "source_gameplay_interfaces()",
+            ".source_set_draw(\"sablier\", 1)",
+            ".source_moving_uv(\"sablier\", \"listglassup\", \"fullglassup\", \"emptyglassup\", 60000)",
+            ".source_rotation(\"boussole\", \"aiguilles\", \"brigand\", 1.5, 0)",
+            ".source_slide(\"compteurnids\")",
+            "names a GamePlay Interface element this level lacks: sablier / listglassup / fullglassup / emptyglassup",
+        ] {
+            assert!(generated.contains(call), "{call} missing from {generated}");
+        }
         Ok(())
     }
 

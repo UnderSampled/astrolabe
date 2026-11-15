@@ -14,7 +14,7 @@ Chain, from trigger to picture:
 1. 575 normal 0 starts, `dsg_0` is false, so it hides Maliq and enters normal 3 (575.gd:~88-106, `change_normal(3)`). IMPLEMENTED.
 2. 575 normal_3 trigger: Hype within 7.5 of wp 17-1/178, or XY distance to Maliq < 9, or within 5 of wp 179 (575.gd:225-262). IMPLEMENTED. The original stops Hype at 6.9 from wp178, so this fires.
 3. Hype DSG75 = 1 and DSG56 = 1 (575.gd:263-276). IMPLEMENTED.
-4. `generic-4-349` (Proc_GPI_SetDraw, HUD) is skipped, so nothing is drawn (575.gd:277). STAND-IN (generic-4-349). HUD only; it is not a fade and not a camera.
+4. `generic-4-349` (Proc_GPI_SetDraw, HUD) was skipped (575.gd:277). Ported 2026-11-15: it hides the nest counter (`compteurnids`, 0). HUD only; it is not a fade and not a camera.
 5. Widescreen toggle, display visible, Maliq action 17 (575.gd:~283-287). IMPLEMENTED (bars are expected; see frame evidence).
 6. `camera_actor_7.SourceCamera.source_select_primary(1, 1, 1)` on world/0/21 (575.gd:288-294, args viewport 1, previous 1, placement 1). **STAND-IN-by-refusal, effectively MISSING.** `source_camera.gd:251-274`:
    - `reset_selected := not source_viewport_registered` (line 271). Theif_Cam's SourceCamera has no `initially_registered` in level.tscn; the default is false (source_camera.gd:14). Only StdCamer (world/0/2, level.tscn:15483-15485) is registered.
@@ -25,7 +25,7 @@ Chain, from trigger to picture:
 
 Scope: the same `(1, 0|1, 1)` triple is emitted for brigand 509 (3 sites), 599, 544, 1029, 1186, 575. Every manoir site uses placement 0 (703.gd, 868.gd), which is why the manoir camera switches work. Any Brigand cutscene whose camera is not already registered fails the same way.
 
-Original (frames in `TestResults/stephen-linear-brigand-20261102/recording/frames`, 1 fps; index n is at about n+5 s):
+Original (frames in `TestResults/*-linear-brigand-20261102/recording/frames`, 1 fps; index n is at about n+5 s):
 
 - 000459-000461 (464-466 s): normal follow camera.
 - 000462 (467.3 s) to 000466 (471.3 s): letterbox bars, a fixed wide shot of Maliq on the path, subtitle "MALIQ : Aha! No-one ventures into our forest without our leave,". The framing is identical across these frames, so it is a fixed cinematic camera.
@@ -69,7 +69,7 @@ Red-capable assertion (isolated Godot test, no race state): load Brigand from th
 | 3 | `source_select_primary` returns false for placement 1 on an unregistered camera | source_camera.gd:271-274; 575.gd:288-294; default at source_camera.gd:14 |
 | 4 | Brain 1892 (world/0/181) runs while idle in the original, so z < -16 fires the hole respawn | 1892.gd:65; fix/1.gd:417-439; recording z at 426-439 s; manoir-checklist.md:108 |
 
-Not claimed: that the camera fix removes the teleport or the reverse. Symptom 4 depends on Hype's path crossing z < -16 (the recording does so at about (47, -26) and on the save statue), so Stephen's route may cross it before Maliq. Check that the teleport time in the port log is before the 575 trigger.
+Not claimed: that the camera fix removes the teleport or the reverse. Symptom 4 depends on Hype's path crossing z < -16 (the recording does so at about (47, -26) and on the save statue), so UnderSampled's route may cross it before Maliq. Check that the teleport time in the port log is before the 575 trigger.
 
 ## Outcome (2026-11-04, owner run)
 

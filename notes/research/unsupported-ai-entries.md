@@ -316,5 +316,5 @@ Operand kinds seen:
 - [ ] 3-220 ReduceIndexOfVectorArray: first visible point of a DSG vector array from A+B, else n (Brigand 18, guards and thieves).
 - [ ] 3-153 Func_GetNormalCollideVector: actor's last obstacle-collision normal, or zero (Brigand 18).
 - [ ] 1-30 Cond_CollideMovingZDM: would the actor's ZDM idx hit anything at a local offset V; true on a hit or a missing ZDM (Brigand 8).
-- [ ] 4-356 Proc_GPI_SetTextNumber: set a HUD text item to a decimal integer by page and item name (Brigand 5).
+- [x] 4-356 Proc_GPI_SetTextNumber: set a HUD text item to a decimal integer by page and item name (Brigand 5). Ported 2026-11-15 with the other GPI calls; see gameplay-interface.md (the buffer is 64 bytes).
 - [ ] 4-209 with a DSG comport variable (22) or the PrevComportIntell field (6): change to a run-time comport (Brigand 927/1060).

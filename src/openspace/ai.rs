@@ -658,6 +658,71 @@ impl Parser<'_> {
                     mode: self.expression(indent + 1)?,
                     value: self.expression(indent + 1)?,
                 },
+                (4, 349 | 350 | 353 | 354 | 356 | 357) => {
+                    // 0053ef50 evaluates the names first, in order, then the
+                    // values. A name that is not a bound string leaf leaves
+                    // the call unsupported.
+                    let names = match id {
+                        349 | 357 => 1,
+                        356 => 2,
+                        350 | 354 => 3,
+                        _ => 4,
+                    };
+                    let bound = (self.at..self.at + names).all(|operand| {
+                        self.nodes
+                            .get(operand)
+                            .is_some_and(|n| n.kind == 20 && n.indent == indent + 1)
+                            && self.codec.strings.contains_key(&operand)
+                    });
+                    if bound {
+                        let mut text = Vec::with_capacity(names);
+                        for _ in 0..names {
+                            let operand = self.at;
+                            self.take(indent + 1)?;
+                            text.push(self.codec.strings[&operand].clone());
+                        }
+                        let mut text = text.into_iter();
+                        let mut name = || text.next().expect("counted gameplay interface names");
+                        Statement::GameplayInterface(match id {
+                            349 => GameplayInterfaceCall::SetDraw {
+                                interface: name(),
+                                drawn: self.expression(indent + 1)?,
+                            },
+                            350 => GameplayInterfaceCall::SetImage {
+                                interface: name(),
+                                list: name(),
+                                item: name(),
+                            },
+                            353 => GameplayInterfaceCall::MovingUv {
+                                interface: name(),
+                                list: name(),
+                                from: name(),
+                                to: name(),
+                                milliseconds: self.expression(indent + 1)?,
+                            },
+                            354 => GameplayInterfaceCall::Rotation {
+                                interface: name(),
+                                list: name(),
+                                item: name(),
+                                angle: self.expression(indent + 1)?,
+                                milliseconds: self.expression(indent + 1)?,
+                            },
+                            356 => GameplayInterfaceCall::SetTextNumber {
+                                interface: name(),
+                                text: name(),
+                                number: self.expression(indent + 1)?,
+                            },
+                            _ => GameplayInterfaceCall::Slide { interface: name() },
+                        })
+                    } else {
+                        Statement::Unsupported(self.unsupported(
+                            at,
+                            format!(
+                                "unsupported AI statement category {kind} operation {id} at node {at}: unbound gameplay interface name"
+                            ),
+                        )?)
+                    }
+                }
                 (4, 150..=152) => Statement::MoveCameraOffset {
                     offset: match id {
                         150 => CameraOffset::Target,
@@ -3111,6 +3176,22 @@ impl Writer<'_> {
                         self.expression(value, indent + 1)?;
                     }
                 }
+                Statement::GameplayInterface(call) => {
+                    self.node(4, call.row(), indent);
+                    for name in call.names() {
+                        let handle = self
+                            .codec
+                            .string_handles
+                            .iter()
+                            .find(|(value, _)| value == name)
+                            .context("missing gameplay interface name handle")?
+                            .1;
+                        self.node(20, handle, indent + 1);
+                    }
+                    for value in call.expressions() {
+                        self.expression(value, indent + 1)?;
+                    }
+                }
                 Statement::MoveCameraOffset {
                     offset,
                     actor,
@@ -5061,6 +5142,108 @@ mod partial_tests {
             );
             assert_eq!(codec.write(&script)?, bytes);
         }
+        Ok(())
+    }
+
+    #[test]
+    fn gameplay_interface_procedures_reconstruct() -> Result<()> {
+        // GPI_SetDraw("a", 1); GPI_SetImage("a", "b", "c");
+        // GPI_MovingUV("a", "b", "c", "d", 2000); GPI_Rotation("a", "b", "c", dsg 0, 0);
+        // GPI_SetTextNumber("a", "e", 7); GPI_SlideGamePlayInterface("a");
+        // GPI_SetDraw(dsg 1, 1) keeps its nodes.
+        let nodes = [
+            (4, 349, 1),
+            (20, 100, 2),
+            (12, 1, 2),
+            (4, 350, 1),
+            (20, 100, 2),
+            (20, 101, 2),
+            (20, 102, 2),
+            (4, 353, 1),
+            (20, 100, 2),
+            (20, 101, 2),
+            (20, 102, 2),
+            (20, 103, 2),
+            (12, 2000, 2),
+            (4, 354, 1),
+            (20, 100, 2),
+            (20, 101, 2),
+            (20, 102, 2),
+            (11, 0, 2),
+            (12, 0, 2),
+            (4, 356, 1),
+            (20, 100, 2),
+            (20, 104, 2),
+            (12, 7, 2),
+            (4, 357, 1),
+            (20, 100, 2),
+            (4, 349, 1),
+            (11, 1, 2),
+            (12, 1, 2),
+            (8, 0, 0),
+        ];
+        let (mut codec, bytes) = partial(&nodes);
+        for (index, &(kind, parameter, _)) in nodes.iter().enumerate() {
+            if kind == 20 {
+                let name = ["a", "b", "c", "d", "e"][parameter as usize - 100];
+                codec.strings.insert(index, name.into());
+            }
+        }
+        for (index, name) in ["a", "b", "c", "d", "e"].into_iter().enumerate() {
+            codec.string_handles.push((name.into(), 100 + index as u32));
+        }
+        let script = codec.read(&bytes)?;
+        let calls = script
+            .statements
+            .iter()
+            .filter_map(|statement| match statement {
+                Statement::GameplayInterface(call) => Some((call.row(), call.names().concat())),
+                _ => None,
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(
+            calls,
+            [
+                (349, "a".to_string()),
+                (350, "abc".into()),
+                (353, "abcd".into()),
+                (354, "abc".into()),
+                (356, "ae".into()),
+                (357, "a".into())
+            ]
+        );
+        assert!(matches!(
+            &script.statements[3],
+            Statement::GameplayInterface(GameplayInterfaceCall::Rotation {
+                angle: Expression::Variable(0),
+                milliseconds: Expression::Integer(0),
+                ..
+            })
+        ));
+        // A name that is not a string leaf stays an unsupported call with the
+        // same stand-in id.
+        let fragments = script.unsupported_fragments();
+        assert_eq!(fragments.len(), 1);
+        assert!(
+            fragments[0]
+                .reason
+                .starts_with("unsupported AI statement category 4 operation 349 at node 25")
+        );
+        // The supported calls write back to the same nodes.
+        let supported = Script {
+            statements: script.statements[..6].to_vec(),
+        };
+        let mut expected = Cursor::new(Vec::new());
+        for &(kind, parameter, indent) in nodes[..25].iter().chain([&(8, 0, 0)]) {
+            NodeWire {
+                kind,
+                parameter,
+                indent,
+                reserved: [0; 2],
+            }
+            .write(&mut expected)?;
+        }
+        assert_eq!(codec.write(&supported)?, expected.into_inner());
         Ok(())
     }
 

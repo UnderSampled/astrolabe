@@ -274,6 +274,9 @@ impl<'a> Iterator for AstWalk<'a> {
                 Statement::SetCameraOptimalPosition { actor } => {
                     self.expressions(child_depth, &[actor])
                 }
+                Statement::GameplayInterface(call) => {
+                    self.expressions(child_depth, &call.expressions())
+                }
                 Statement::ChangeCameraDistance {
                     actor,
                     mode,

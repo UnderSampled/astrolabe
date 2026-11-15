@@ -721,6 +721,9 @@ pub enum Statement {
         name: String,
         mode: Expression,
     },
+    /// Proc_GPI_* (349 to 357, handler 0053ef50): a call on one of the level's
+    /// GamePlay Interfaces, named as the scripts name them.
+    GameplayInterface(GameplayInterfaceCall),
     ScrollDialog(Expression),
     SelectDialog,
     EndDialog,
@@ -813,6 +816,107 @@ pub enum Statement {
     /// Proc_SND_KillMusic stops the current music channel.
     SoundKillMusic,
     Noop,
+}
+/// The Proc_GPI calls the game's scripts use. Every name is a string leaf;
+/// the engine finds it without regard to case, first match in list order
+/// (00445a00, 004457e0, 00445880, 00445830).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub enum GameplayInterfaceCall {
+    /// 349 (00446ac0): show or hide the interface.
+    SetDraw {
+        interface: String,
+        drawn: Expression,
+    },
+    /// 350 (00446a20): make `item` the list's current item.
+    SetImage {
+        interface: String,
+        list: String,
+        item: String,
+    },
+    /// 353 (00447190): `to` becomes the current item, while `from`'s material
+    /// is drawn moving from its rectangle and UV window to `to`'s in
+    /// `milliseconds`.
+    MovingUv {
+        interface: String,
+        list: String,
+        from: String,
+        to: String,
+        milliseconds: Expression,
+    },
+    /// 354 (00447270): turn `item` to `angle` radians, at once when
+    /// `milliseconds` is zero.
+    Rotation {
+        interface: String,
+        list: String,
+        item: String,
+        angle: Expression,
+        milliseconds: Expression,
+    },
+    /// 356 (_itoa, then 00447300): write a decimal number into a text item.
+    SetTextNumber {
+        interface: String,
+        text: String,
+        number: Expression,
+    },
+    /// 357 (00446b80): slide the interface in or out.
+    Slide { interface: String },
+}
+impl GameplayInterfaceCall {
+    /// The procedure table row.
+    pub fn row(&self) -> u32 {
+        match self {
+            Self::SetDraw { .. } => 349,
+            Self::SetImage { .. } => 350,
+            Self::MovingUv { .. } => 353,
+            Self::Rotation { .. } => 354,
+            Self::SetTextNumber { .. } => 356,
+            Self::Slide { .. } => 357,
+        }
+    }
+    /// The string operands, in source order.
+    pub fn names(&self) -> Vec<&str> {
+        match self {
+            Self::SetDraw { interface, .. } | Self::Slide { interface } => vec![interface],
+            Self::SetImage {
+                interface,
+                list,
+                item,
+            }
+            | Self::Rotation {
+                interface,
+                list,
+                item,
+                ..
+            } => vec![interface, list, item],
+            Self::MovingUv {
+                interface,
+                list,
+                from,
+                to,
+                ..
+            } => vec![interface, list, from, to],
+            Self::SetTextNumber {
+                interface, text, ..
+            } => vec![interface, text],
+        }
+    }
+    /// The evaluated operands that follow the names, in source order.
+    pub fn expressions(&self) -> Vec<&Expression> {
+        match self {
+            Self::SetDraw { drawn: value, .. }
+            | Self::MovingUv {
+                milliseconds: value,
+                ..
+            }
+            | Self::SetTextNumber { number: value, .. } => vec![value],
+            Self::Rotation {
+                angle,
+                milliseconds,
+                ..
+            } => vec![angle, milliseconds],
+            Self::SetImage { .. } | Self::Slide { .. } => Vec::new(),
+        }
+    }
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum HudIndicator {
@@ -2435,6 +2539,18 @@ impl Script {
                             "invalid dialogue identity"
                         );
                         expression(mode, variables, depth + 1, count)?;
+                    }
+                    Statement::GameplayInterface(call) => {
+                        // The source name fields hold 200 bytes.
+                        ensure!(
+                            call.names()
+                                .iter()
+                                .all(|name| !name.is_empty() && name.len() < 200),
+                            "invalid gameplay interface name"
+                        );
+                        for value in call.expressions() {
+                            expression(value, variables, depth + 1, count)?;
+                        }
                     }
                     Statement::DisplayVignetteAndReturnToMainMenu {
                         name,

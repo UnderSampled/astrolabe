@@ -77,6 +77,10 @@ GPT File
 └── (additional root pointers)
 ```
 
+Hype's level GPT also holds module roots at fixed offsets. One of them is the
+GamePlay Interface list head at 0x3e18 (first, last, count), read by 00446850;
+see `notes/research/gameplay-interface.md`.
+
 ### `.ptx` - Texture Pointer Table
 **Format:** Binary
 **Purpose:** Maps texture indices to texture info structures

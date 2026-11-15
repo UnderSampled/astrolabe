@@ -222,6 +222,28 @@ pub fn import_scene(game: &Path, selection: Selection) -> Result<Imported> {
             false,
         )?;
     }
+    for item in scene
+        .scene
+        .gameplay_interfaces
+        .iter_mut()
+        .flat_map(|interface| &mut interface.texture_lists)
+        .flat_map(|list| &mut list.items)
+    {
+        let found = archive
+            .find_entry(item.texture.file())
+            .with_context(|| format!("interface texture {} absent from CNT", item.texture))?;
+        ensure!(
+            [
+                archive.image(found)?.width(),
+                archive.image(found)?.height()
+            ] == item.texture_size,
+            "gameplay interface TextureInfo/CNT dimensions differ"
+        );
+        item.texture = found.texture.path.clone();
+        if !imported.assets.contains(&item.texture) {
+            imported.put(&found.texture, archive.image(found)?.clone(), false)?;
+        }
+    }
     for material in &mut scene.materials {
         if let Some(original) = material.texture() {
             let found = archive

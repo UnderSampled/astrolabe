@@ -58,6 +58,11 @@ ASTROLABE_START_LEVEL=cachots godot --path godot --headless --audio-driver Dummy
   --script res://tests/map_state_probe.gd -- "$PWD/output/map-state.json" 80
 ASTROLABE_START_LEVEL=toras godot --path godot --headless --audio-driver Dummy \
   --script res://tests/camera_procedures_probe.gd -- "$PWD/output/camera.json" 10 look
+ASTROLABE_START_LEVEL=toras godot --path godot --headless --audio-driver Dummy \
+  --script res://tests/gameplay_interface_probe.gd -- "$PWD/output/gpi.json" 15 direct
+ASTROLABE_START_LEVEL=brigand godot --path godot --headless --audio-driver Dummy \
+  --script res://tests/gameplay_interface_probe.gd -- "$PWD/output/gpi-race.json" 25 \
+  enter=level:/persos/world/0/178:1
 ```
 
 - `inventory_ai_probe.gd` waits out the level's opening (cutscene actors hold
@@ -77,6 +82,18 @@ ASTROLABE_START_LEVEL=toras godot --path godot --headless --audio-driver Dummy \
   since the crossbow draw that sets them needs inventory state this start
   lacks). It then calls the six procedures' entry points on the level's primary
   camera and checks each result against the source behavior.
+
+- `gameplay_interface_probe.gd` watches the level's GamePlay Interfaces (the
+  hourglass, the counters, the compass) and reports what its scripts change
+  through the Proc_GPI calls: the nest counter slides in and out when Brigand
+  or Toras starts, and Hype's script shows the diamond counter in the sky
+  levels. `enter=ACTOR:NORMAL` asks one actor's Brain for a behavior, as the
+  level script or a talk would, so that behavior's compiled calls run (the
+  race actor's start sets the images and moves both sand windows; the compass
+  dummy of ciel1, `level:/persos/world/0/137:2`, slides in and stores an angle
+  on every tick). `direct` instead calls the entry points on the level's own
+  nodes and checks each against the source behavior; `shot=PATH` saves frames
+  when rendered under Xvfb.
 
 ## The merge gate
 

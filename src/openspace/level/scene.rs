@@ -148,6 +148,7 @@ pub fn import_scene(game: &Path, selection: &Selection) -> Result<SceneImport> {
             inventory: None,
             map_names: None,
             map_state: None,
+            gameplay_interfaces: Vec::new(),
             hud: None,
             loading: None,
             global_actors: Vec::new(),
@@ -417,6 +418,8 @@ pub fn import_scene(game: &Path, selection: &Selection) -> Result<SceneImport> {
     }
     result.scene.map_state =
         Some(super::map_state::import(&session, game).context("import Fix map state")?);
+    result.scene.gameplay_interfaces = super::gameplay_interface::import(&session)
+        .context("import the level's gameplay interfaces")?;
     let armor = super::armor::import(game, selection).context("import shared Fix armor catalog")?;
     result.scene.armor = Some(AssetRef::from_path(armor.path.clone()));
     result.armor = Some(armor);

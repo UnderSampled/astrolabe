@@ -92,6 +92,12 @@ func source_map_state() -> Resource:
 		owner_node = owner_node.get_parent()
 	return null
 
+## The level's GamePlay Interfaces (Proc_GPI_*) belong to its screen; null in
+## a level that has none.
+func source_gameplay_interfaces() -> Node:
+	var screen := source_ui()
+	return screen.get("gameplay_interfaces") as Node if screen != null else null
+
 func source_select_armor(index: int) -> bool:
 	var state := source_armor_state()
 	if not is_instance_valid(state) or not state.has_method("select_source_index"):

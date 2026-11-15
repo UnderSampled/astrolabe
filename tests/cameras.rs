@@ -255,6 +255,7 @@ fn exported_camera_uses_edited_horizontal_fov_and_source_view_axis() -> Result<(
                 .collect(),
         ),
         map_state: None,
+        gameplay_interfaces: vec![],
         hud: None,
         loading: None,
         global_actors: vec![],

@@ -12,6 +12,9 @@ const StandInReport = preload("res://addons/astrolabe/behavior/stand_in_report.g
 var active_presentation: Control
 @onready var hud: Control = $Canvas/Hud
 var hud_slots: Control
+## The level's GamePlay Interfaces, in a level whose generated screen has any.
+## They stay with the level's own screen when a parent screen adopts it.
+@onready var gameplay_interfaces: Control = get_node_or_null("Canvas/GameplayInterfaces")
 @onready var bars: Control = $Canvas/Letterbox
 @onready var fade: ColorRect = $Canvas/Fade
 var widescreen: bool = false
@@ -136,6 +139,7 @@ func _layout() -> void:
     hud.refresh()
     hud_slots.suppressed = widescreen or inventory_open
     hud_slots.refresh()
+    if gameplay_interfaces != null: gameplay_interfaces.suppressed = widescreen
     fade.position = Vector2(0, 60 if widescreen else 0)
     fade.size = Vector2(640, 360 if widescreen else 480)
 

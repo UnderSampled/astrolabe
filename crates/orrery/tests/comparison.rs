@@ -66,6 +66,7 @@ fn fixture() -> Result<(Scene, Perso, Family, ActorObservation)> {
         inventory: None,
         map_names: None,
         map_state: None,
+        gameplay_interfaces: vec![],
         hud: None,
         path: AssetPath::new("level:/scene")?,
         name: "fixture".into(),

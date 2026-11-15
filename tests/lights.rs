@@ -90,6 +90,7 @@ fn godot_signed_lights_and_sector_sharing() -> Result<()> {
         inventory: None,
         map_names: None,
         map_state: None,
+        gameplay_interfaces: vec![],
         hud: None,
         loading: None,
         global_actors: vec![],

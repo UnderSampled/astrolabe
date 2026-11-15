@@ -493,6 +493,7 @@ fn godot_sampled_animation_reparents_switches_hides_and_uses_state_timing() -> R
         inventory: None,
         map_names: None,
         map_state: None,
+        gameplay_interfaces: vec![],
         hud: None,
         loading: None,
         global_actors: vec![],

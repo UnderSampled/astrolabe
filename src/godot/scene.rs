@@ -117,25 +117,70 @@ impl Project {
         Ok(())
     }
 
-    fn ui_scene_path(&mut self, scene: &Scene) -> Result<String> {
-        let Some(reference) = &scene.hud else {
-            return Ok("res://addons/astrolabe/ui/screen.tscn".into());
+    /// The maintained screen scene with this level's generated parts in it:
+    /// the Fix HUD, shared by every level, and the level's own GamePlay
+    /// Interfaces, which make the screen scene the level's own.
+    fn ui_scene_path(
+        &mut self,
+        scene: &Scene,
+        content: &mut impl crate::model::content::ContentSource,
+    ) -> Result<String> {
+        let interfaces = if scene.gameplay_interfaces.is_empty() {
+            None
+        } else {
+            Some(super::gameplay_interface::export(
+                self,
+                content,
+                &scene.gameplay_interfaces,
+            )?)
         };
-        let generated_path = format!(
-            "generated/hype/shared/ui/screen_{}.tscn",
-            self.selection.locale
-        );
+        if scene.hud.is_none() && interfaces.is_none() {
+            return Ok("res://addons/astrolabe/ui/screen.tscn".into());
+        }
+        let generated_path = if interfaces.is_some() {
+            self.level_path(&format!("ui/screen_{}.tscn", self.selection.locale))
+        } else {
+            format!(
+                "generated/hype/shared/ui/screen_{}.tscn",
+                self.selection.locale
+            )
+        };
         if !self.generated.contains(&generated_path) {
             let source_path = self.stage.path().join("addons/astrolabe/ui/screen.tscn");
-            let source = fs::read_to_string(source_path)?;
-            let old_hud = "path=\"res://addons/astrolabe/ui/hud.tscn\"";
-            anyhow::ensure!(
-                source.matches(old_hud).count() == 1,
-                "maintained screen scene does not have exactly one HUD subscene reference"
-            );
-            let hud_path = disk_path(&self.selection, &reference.path, "tscn");
-            let replacement = format!("path=\"res://{hud_path}\"");
-            let generated = source.replace(old_hud, &replacement);
+            let mut generated = fs::read_to_string(source_path)?;
+            if let Some(reference) = &scene.hud {
+                let old_hud = "path=\"res://addons/astrolabe/ui/hud.tscn\"";
+                anyhow::ensure!(
+                    generated.matches(old_hud).count() == 1,
+                    "maintained screen scene does not have exactly one HUD subscene reference"
+                );
+                let hud_path = disk_path(&self.selection, &reference.path, "tscn");
+                generated = generated.replace(old_hud, &format!("path=\"res://{hud_path}\""));
+            }
+            if let Some(path) = &interfaces {
+                // 00428200 draws the interfaces right after the HUD, before
+                // the dialogue and the fade.
+                let root = "[node name=\"AstrolabeUI\" type=\"CanvasLayer\"]\n";
+                let hud = "[node name=\"Hud\" parent=\"Canvas\" instance=ExtResource(\"3\")]\n";
+                anyhow::ensure!(
+                    generated.matches(root).count() == 1 && generated.matches(hud).count() == 1,
+                    "maintained screen scene does not have the root and HUD nodes the interfaces follow"
+                );
+                generated = generated
+                    .replace(
+                        root,
+                        &format!(
+                            "[ext_resource type=\"PackedScene\" path={} id=\"gameplay_interfaces\"]\n{root}",
+                            quoted(path)
+                        ),
+                    )
+                    .replace(
+                        hud,
+                        &format!(
+                            "{hud}[node name=\"GameplayInterfaces\" parent=\"Canvas\" instance=ExtResource(\"gameplay_interfaces\")]\n"
+                        ),
+                    );
+            }
             self.write(generated_path.clone(), generated.as_bytes())?;
         }
         Ok(format!("res://{generated_path}"))
@@ -227,7 +272,7 @@ impl Project {
         self.has_level_scene = true;
         self.reserve(&path)?;
         let scene_id = format!("scene_{}", self.preview_instances.len());
-        let ui_scene_path = self.ui_scene_path(scene)?;
+        let ui_scene_path = self.ui_scene_path(scene, source)?;
         writeln!(
             self.builder,
             "    var {scene_id} = Node3D.new()\n    {scene_id}.name = {}\n    {scene_id}.set_meta(\"source_level_scene\", true)\n    {scene_id}.set_meta(\"source_level_name\", {})",

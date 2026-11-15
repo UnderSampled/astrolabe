@@ -155,7 +155,9 @@ come from the 19 constructors in the 0x5e4bb0 table, which weren't named.
 Brigand has the same 30-actor structure. About 10.9 KB earlier, starting at
 0x5d0a8c, there are 244/232/240/16/284-byte records with names such as
 "Sablier", "GlassUp", "StandByListGlassDown", "EmptyDown" and "FullDown".
-These look like state or list name tables (inferred, no loader traced).
+These are the level's GamePlay Interface records (interface, texture list,
+texture item, list cell, text item), imported since 2026-11-15; see
+gameplay-interface.md.
 
 ### Port
 

@@ -283,6 +283,31 @@ current actor binding does not yet connect enemy bar values or the other
 source HUD indicators (armor, magic, selected object, weapon). No gameplay or
 original-game visual comparison has been run for this HUD slice.
 
+### GamePlay Interfaces
+
+A level's own overlays (the race hourglass, the nest and diamond counters, the
+compass of the sky levels) are GamePlay Interfaces in the source: named
+texture lists and text items the level's scripts show, slide and animate
+through the Proc_GPI procedures. Each level that has any gets
+`levels/<level>/ui/gameplay_interfaces.tscn` and its own
+`ui/screen_<locale>.tscn`, which instances that scene in the canvas right after
+the HUD, where the source draws it.
+
+The scene is ordinary Controls. An interface is a Control (`drawn`, the slide
+block), a texture list is a Control (`shown`, `current`), and an image is a
+TextureRect whose offsets are the source rectangle and whose AtlasTexture
+region and flips are the source UV window. A text item is a Label in the
+level's `Playmo_Font2_0` font with its source centre in `center`. Edit them in
+the editor like any scene; names are matched through each node's
+`source_name`, without regard to case.
+
+`ui/gameplay_interfaces.gd` implements the calls. It shows the nodes as the
+source's per-frame draw would and draws running animations (slides, moving UV
+windows, rotations) on the `Animations` child, one z-index up, because the
+source draws them after the dialogue and the fade. Wide screen hides the
+interfaces but not their animations, as in the source.
+[The trace and the open points](../../notes/research/gameplay-interface.md).
+
 ## Current boundary and next increments
 
 The import slice includes the eight dialogue items called by the normal manor

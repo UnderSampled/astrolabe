@@ -123,7 +123,7 @@ Abbreviations: `inv.rs` = src/openspace/level/inventory.rs, `invg.rs` = inventor
 | D5 | Box 1 text after the anchor fix, page timing | [x] anchor read | [ ] not re-captured or compared |
 | D6 | Gaps between font and frame records | [ ] 520 and 508 B gaps in 19:1, probably frame or box parameters | n/a |
 | D7 | Question answers, item icons, channel effects | [x] answer +0x08 one-shot, +0x18 next item, +0x1c callback, +0x28 text, +0x3c speech, +0x44 AnswerBad, +0x48 gold (notes/research/dialogue-answers.md); icons, states, channels and inventory costs rejected | [x] 47 of 48 Brigand items import (the plaque's centred layout remains); Wellet/Zatila questions run in Godot |
-| D8 | GPI images (4-349..357, 3-216, 3-217) | [x] handlers 0053ef50, 005374c0 (3-216/217 rewritten) | [ ] 4-350, 4-349, 4-357 are stand-ins (4 Brigand sites each) |
+| D8 | GPI images (4-349..357, 3-216, 3-217) | [x] handlers 0053ef50, 005374c0 and the GamInter.c bodies rewritten; records imported (notes/research/gameplay-interface.md) | [x] 349, 350, 353, 354, 356, 357 compile to the level's native interface scene (2026-11-15); 351, 352, 355, 3-216 and 3-217 have no site |
 | D9 | Fade texture and value (4-317..322) | [x] 00544180 (rewritten in src/render/snapshot_fade.c) | [x] `source_execute_fade`, `source_set_fade_texture` |
 
 ## Controls
