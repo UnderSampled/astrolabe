@@ -462,6 +462,8 @@ func build_tween_clip(classic: Animation, rig: Dictionary, nodes: Dictionary, si
             var channel := path.get_slice(":", 0).trim_prefix("Channels/channel_")
             channels[channel] = Lib.frame_slots(classic, channel, times)
     var stats := {"mesh_changes": 0, "mesh_changes_tweened": 0, "mesh_changes_stepped": 0}
+    var parent_runs: Variant = rig.get("tween_parents", {}).get(str(classic.resource_name))
+    var rebase := rebase_plan(classic, rig, times, frames, looped, gates, parent_runs)
     var tweened_by_class := {}
     var stepped_by_reason := {}
     var mesh_tweens := {}     # channel -> per frame: shape index tweened over the interval, or -1
@@ -479,7 +481,10 @@ func build_tween_clip(classic: Animation, rig: Dictionary, nodes: Dictionary, si
             if a != b and a >= 0 and b >= 0 and (frame + 1 < frames or looped):
                 var pair_class := str(rig.pair_classes.get("%d>%d" % [a, b], "unknown"))
                 stats.mesh_changes += 1
-                if entry != null and entry.targets.has(b) and gate(gates, channel, frame):
+                if rebase.ends.get(channel, {}).has(frame):
+                    stats.mesh_changes_stepped += 1
+                    stepped_by_reason["re-based (set motion)"] = int(stepped_by_reason.get("re-based (set motion)", 0)) + 1
+                elif entry != null and entry.targets.has(b) and gate(gates, channel, frame):
                     shape = int(entry.targets[b])
                     stats.mesh_changes_tweened += 1
                     tweened_by_class[pair_class] = int(tweened_by_class.get(pair_class, 0)) + 1
@@ -552,7 +557,9 @@ func build_tween_clip(classic: Animation, rig: Dictionary, nodes: Dictionary, si
     for channel in nodes.exact:
         for entry in nodes.exact[channel]:
             step_track(animation, "Channels/channel_%s/%s:visible" % [channel, entry.node], times, [false])
-    var transforms := tween_transforms(animation, times, frames, looped, gates, rig.get("tween_parents", {}).get(str(classic.resource_name)))
+    var transforms := tween_transforms(animation, times, frames, looped, gates, parent_runs, rebase.ends, rebase.carriers, rebase.decals)
+    if not rebase.ends.is_empty(): animation.set_meta("tween_rebased", rebase.ends)
+    if not rebase.carriers.is_empty(): animation.set_meta("tween_carriers", rebase.carriers)
     for name in stats: animation.set_meta("tween_" + name, stats[name])
     animation.set_meta("tween_tweened_by_class", tweened_by_class)
     animation.set_meta("tween_stepped_by_reason", stepped_by_reason)
@@ -620,13 +627,14 @@ const CURVE_SAMPLES := 16
 const CURVE_BASIS_TOLERANCE := 0.005    # basis column deviation, relative to its length
 const CURVE_ORIGIN_TOLERANCE := 0.002   # origin deviation in metres
 
-func tween_transforms(animation: Animation, times: PackedFloat64Array, frames: int, looped: bool, gates: Variant, parent_runs: Variant) -> Dictionary:
+func tween_transforms(animation: Animation, times: PackedFloat64Array, frames: int, looped: bool, gates: Variant, parent_runs: Variant, ends: Dictionary = {}, carriers: Dictionary = {}, decals: Dictionary = {}) -> Dictionary:
     var result := {"transform_intervals_tweened": 0, "transform_changes_held": 0, "transform_channels_tweened": 0, "transform_held_by_reason": {},
-        "transform_intervals_curved": 0, "transform_subkeys": 0, "transform_intervals_relative_to_parent": 0, "transform_intervals_mirror_fallback": 0}
+        "transform_intervals_curved": 0, "transform_subkeys": 0, "transform_intervals_relative_to_parent": 0, "transform_intervals_mirror_fallback": 0,
+        "transform_intervals_rebased": 0, "transform_intervals_carried": 0}
     var reasons := {"k": "channel has no geometry there (not an object sample)", "w": "loop wrap of a state that does not loop to itself",
         "h": "next frame uses another hierarchy table", "c": "channel sits in another column of the next frame",
         "a": "channel has no sample in the next frame", "m": "sample has no matrix", "s": "single-frame clip", "absent": "channel not in the source clip"}
-    var context := {"values": {}, "tweens": {}, "parents": {}, "frames": frames, "cache": {}, "mirror": 0}
+    var context := {"values": {}, "tweens": {}, "parents": {}, "frames": frames, "cache": {}, "mirror": 0, "ends": ends, "carriers": carriers, "decals": decals}
     var tracks := {}
     for track in animation.get_track_count():
         if animation.track_get_type(track) != Animation.TYPE_VALUE: continue
@@ -675,12 +683,14 @@ func tween_transforms(animation: Animation, times: PackedFloat64Array, frames: i
         for frame in frames:
             var next := (frame + 1) % frames
             var count := 1
-            if tweens[frame] and values[frame] != values[next]:
-                if relative_parent(context, channel, frame) != "": result.transform_intervals_relative_to_parent += 1
+            if tweens[frame] and end_pose(context, channel, frame) != values[frame]:
+                if context.decals.get(channel, {}).has(frame): result.transform_intervals_carried += 1
+                elif relative_parent(context, channel, frame) != "": result.transform_intervals_relative_to_parent += 1
                 var curve := []
                 for sample in CURVE_SAMPLES + 1:
                     curve.append(pose_at(context, channel, frame, float(sample) / CURVE_SAMPLES))
                 while count < CURVE_SAMPLES and not within_tolerance(curve, count): count *= 2
+                if context.decals.get(channel, {}).has(frame): count = maxi(count, DECAL_SEGMENTS)
             per_frame.append(count)
         segments[channel] = per_frame
     for channel in order:
@@ -700,20 +710,33 @@ func tween_transforms(animation: Animation, times: PackedFloat64Array, frames: i
         # plus that interval's two source keys (one component may not change
         # over it, so its own keys may have been merged away).
         var extra := {}
+        var held_ends := {}    # re-based ends: held (transition 0) until the source key
         var bounds := {}
         var curved_wrap := false
         for frame in frames:
             var next := (frame + 1) % frames
             var count: int = segments[channel][frame]
-            if count == 1 or values[frame] == values[next]: continue
-            result.transform_intervals_curved += 1
+            var rebased: bool = tweens[frame] and context.ends.get(channel, {}).has(frame)
+            if not rebased and (count == 1 or values[frame] == values[next]): continue
+            if count > 1: result.transform_intervals_curved += 1
             bounds[frame] = 1.0
             if next != 0: bounds[next] = 1.0 if tweens[next] else 0.0
             else: curved_wrap = true
             var span: float = (times[next] - times[frame]) if next != 0 else (animation.length - times[frame])
+            var decal: bool = context.decals.get(channel, {}).has(frame)
             for k in range(1, count):
-                extra[times[frame] + span * float(k) / count] = pose_at(context, channel, frame, float(k) / count)
+                var pose := pose_at(context, channel, frame, float(k) / count)
+                if decal: pose = decal_pose(context, channel, frame, float(k) / count, pose)
+                extra[times[frame] + span * float(k) / count] = pose
                 result.transform_subkeys += 1
+            if rebased:
+                # The part arrives at its re-based end just before the source key
+                # and holds it (transition 0) until that key, where the source pose
+                # and mesh take over together: the mesh switch is a discrete key at
+                # the same time, so no sample can draw one without the other.
+                extra[times[frame] + span - REBASE_KEY_GAP] = end_pose(context, channel, frame)
+                held_ends[times[frame] + span - REBASE_KEY_GAP] = true
+                result.transform_intervals_rebased += 1
         for part in ["basis:x", "basis:y", "basis:z", "origin"]:
             var components := []
             for value in values: components.append(component(value, part))
@@ -724,10 +747,252 @@ func tween_transforms(animation: Animation, times: PackedFloat64Array, frames: i
             var keys := linear_keys(times, components, tweens)
             for key in keys.keys: animation.track_insert_key(track, key[0], key[1], key[2])
             for frame in bounds: animation.track_insert_key(track, times[frame], components[frame], bounds[frame])
-            for time in extra: animation.track_insert_key(track, time, component(extra[time], part), 1.0)
+            for time in extra: animation.track_insert_key(track, time, component(extra[time], part), 0.0 if held_ends.has(time) else 1.0)
             animation.track_set_interpolation_loop_wrap(track, keys.wrap or curved_wrap)
     result.transform_intervals_mirror_fallback = context.mirror
     return result
+
+## Re-basing (common-space motion). The source sometimes turns a part's
+## transform by a large angle between two frames while the drawn shape barely
+## moves: the part is symmetric enough, or its next frame mesh is authored in a
+## turned basis, that the turned pose draws nearly the same points (Gogood's
+## cape turns 170-180 degrees between frames that both draw it behind him;
+## spinning effect meshes). The transform tween follows the source's point
+## correspondence (vertex i to vertex i) and swings the part around the body
+## for the whole interval; everything parented to it is carried along.
+##
+## For each admitted interval of a drawn part, two explanations of the next
+## frame's drawn points are compared in the source parent's space (the space
+## the interval is blended in), each by mean point travel over the interval
+## plus mean distance left between its end and the next frame's points:
+##   index  the source correspondence: the frame's points under the next pose
+##   set    the smallest rigid motion that best aligns the frame's drawn points
+##          to the next frame's (ICP from the centroid shift)
+## Where the set explanation is cheaper (by more than REBASE_TIE), the part
+## follows that motion over the interval (its mesh stays the frame's mesh) and
+## the source pose and mesh take over at the next key, drawing the same shape
+## within the set fit. Children are blended against the parent's re-based end,
+## so they keep their own motion. Every source key is unchanged. Where both
+## explanations agree (any part that is not symmetric under the turn, e.g. an
+## arm turning 85 degrees) nothing changes: ICP finds the same motion.
+const REBASE_TIE := 0.01           # metres; equal explanations keep the source correspondence
+const REBASE_ICP_ITERATIONS := 15
+const REBASE_POINTS := 64          # points sampled per frame mesh for the comparison
+const REBASE_KEY_GAP := 0.0001     # seconds between the re-based end and the source key
+var part_points := {}              # actor scene path -> channel -> slot -> PackedVector3Array
+
+func rebase_plan(classic: Animation, rig: Dictionary, times: PackedFloat64Array, frames: int, looped: bool, gates: Variant, parent_runs: Variant) -> Dictionary:
+    var plan := {"ends": {}, "carriers": {}, "decals": {}}
+    if frames < 2 or (rig.actors as Array).is_empty(): return plan
+    var points := channel_part_points(str(rig.actors[0]))
+    var triangles: Dictionary = part_triangles[str(rig.actors[0])]
+    var context := {"values": {}, "tweens": {}, "parents": {}, "frames": frames, "ends": plan.ends, "carriers": {}, "decals": {}, "slots": {}, "decided": {}}
+    for track in classic.get_track_count():
+        if classic.track_get_type(track) != Animation.TYPE_VALUE: continue
+        var path := str(classic.track_get_path(track))
+        if not (path.begins_with("Channels/channel_") and path.ends_with(":transform") and path.count("/") == 1): continue
+        var channel := path.get_slice(":", 0).trim_prefix("Channels/channel_")
+        var values := []
+        for time in times: values.append(classic.value_track_interpolate(track, time))
+        var tweens := []
+        for frame in frames: tweens.append(gate(gates, channel, frame) and (frame + 1 < frames or looped))
+        context.values[channel] = values
+        context.tweens[channel] = tweens
+        context.slots[channel] = Lib.frame_slots(classic, channel, times)
+    if parent_runs is Dictionary:
+        for channel in parent_runs:
+            var parents := PackedStringArray()
+            for run in parent_runs[channel]:
+                for count in int(run[1]): parents.append(str(run[0]))
+            if parents.size() == frames: context.parents[channel] = parents
+    for channel in context.values:
+        if not points.has("channel_" + channel): continue
+        for frame in frames: decide_rebase(context, points, channel, frame)
+    for frame in frames: decide_carriers(context, points, triangles, frame)
+    plan.carriers = context.carriers
+    plan.decals = context.decals
+    return plan
+
+## Surface decals. Eyes, pupils and mouths are flat pieces drawn a few
+## millimetres above a larger part they are not parented to in the source
+## (Gogood's eyes sit on his head but hang from the neck). Blended on their own
+## screw they cut a chord through the curved face between keys: the eyes sank
+## into it and vanished. A decal is a flat leaf part (nothing hangs from it
+## in the frame's source hierarchy; thinnest extent at most
+## DECAL_FLAT of its largest) at most a quarter the size of the drawn part it
+## lies on, whose centre is within DECAL_REACH of its own size from that part's
+## surface at both keys. Over such an interval it is blended relative to the
+## part it lies on, and its distance from that surface is carried
+## (unsigned, along the line from its nearest surface point) linearly between the two keys' values (DECAL_SEGMENTS sub-keys), so it
+## slides over the surface as its keys say instead of through it. Its source
+## keys are unchanged.
+const DECAL_FLAT := 0.15
+const DECAL_SIZE := 4.0
+const DECAL_REACH := 0.25
+const DECAL_SEGMENTS := 8
+var part_triangles := {}           # actor scene path -> channel -> slot -> PackedVector3Array (3 per triangle)
+
+func decide_carriers(context: Dictionary, points: Dictionary, triangles: Dictionary, frame: int) -> void:
+    var next := (frame + 1) % int(context.frames)
+    var drawn := {}       # channel -> [actor-space bounds at frame, local points, flat]
+    for channel in context.values:
+        var meshes: Dictionary = points.get("channel_" + channel, {})
+        var slot: int = context.slots[channel][frame]
+        if not meshes.has(slot) or not meshes.has(context.slots[channel][next]): continue
+        var local: PackedVector3Array = meshes[slot]
+        var local_box := AABB(local[0], Vector3.ZERO)
+        for p in local: local_box = local_box.expand(p)
+        var extent := local_box.size
+        var flat := minf(extent.x, minf(extent.y, extent.z)) <= DECAL_FLAT * maxf(extent.x, maxf(extent.y, extent.z))
+        var world := Lib.transformed(local, context.values[channel][frame])
+        var box := AABB(world[0], Vector3.ZERO)
+        for p in world: box = box.expand(p)
+        drawn[channel] = [box, local, flat]
+    # A decal is a leaf: a part other parts hang from is structure, not a decal.
+    var parents_here := {}
+    for child in context.parents:
+        parents_here[(context.parents[child] as PackedStringArray)[frame]] = true
+    for channel in drawn:
+        if not drawn[channel][2] or not context.tweens[channel][frame] or parents_here.has(channel): continue
+        var box: AABB = drawn[channel][0]
+        var size := box.size.length()
+        var centre := Lib.centroid(drawn[channel][1])
+        var best := ""
+        var best_reach := DECAL_REACH * size
+        var best_entry := {}
+        for candidate in drawn:
+            if candidate == channel: continue
+            var other: AABB = drawn[candidate][0]
+            if other.size.length() < DECAL_SIZE * size or not other.grow(size).encloses(box): continue
+            if not context.tweens[candidate][frame] and end_pose(context, candidate, frame) != context.values[candidate][frame]: continue
+            var surfaces: Dictionary = triangles.get("channel_" + candidate, {})
+            var tris_a: Variant = surfaces.get(int(context.slots[candidate][frame]))
+            var tris_b: Variant = surfaces.get(int(context.slots[candidate][next]))
+            if tris_a == null or tris_b == null: continue
+            var c0: Vector3 = context.values[channel][frame] * centre
+            var c1: Vector3 = end_pose(context, channel, frame) * centre
+            var d0 := Lib.surface_distance(c0, tris_a, context.values[candidate][frame])
+            var d1 := Lib.surface_distance(c1, tris_b, end_pose(context, candidate, frame))
+            var reach := maxf(absf(d0), absf(d1))
+            if reach > best_reach or depends_on(context, candidate, channel, frame): continue
+            best_reach = reach
+            best = candidate
+            best_entry = {"carrier": candidate, "triangles": tris_a, "centre": centre, "from": d0, "to": d1}
+        if best.is_empty(): continue
+        if not context.carriers.has(channel): context.carriers[channel] = {}
+        context.carriers[channel][frame] = best
+        if not context.decals.has(channel): context.decals[channel] = {}
+        context.decals[channel][frame] = best_entry
+
+## The decal's pose at fraction s, moved along its carrier's surface normal so
+## that its centre keeps the surface distance blended from the keys.
+func decal_pose(context: Dictionary, channel: String, frame: int, s: float, pose: Transform3D) -> Transform3D:
+    var entry: Dictionary = context.decals[channel][frame]
+    var carrier := pose_at(context, entry.carrier, frame, s)
+    var centre: Vector3 = pose * (entry.centre as Vector3)
+    var hit := Lib.surface_hit(centre, entry.triangles, carrier)
+    var want := lerpf(entry.from, entry.to, s)
+    return Transform3D(pose.basis, pose.origin + (hit[1] as Vector3) * (want - float(hit[0])))
+
+## Does `channel`'s in-between (through its parents/carriers) use `other`?
+func depends_on(context: Dictionary, channel: String, other: String, frame: int) -> bool:
+    var seen := {}
+    var current := channel
+    while current != "" and not seen.has(current):
+        if current == other: return true
+        seen[current] = true
+        current = relative_parent(context, current, frame)
+    return false
+
+## Decide one interval (parents first, since a child is compared in its
+## parent's re-based space).
+func decide_rebase(context: Dictionary, points: Dictionary, channel: String, frame: int) -> void:
+    var key := "%s|%d" % [channel, frame]
+    if context.decided.has(key): return
+    context.decided[key] = true
+    if not context.tweens[channel][frame]: return
+    var parent := relative_parent(context, channel, frame)
+    if parent != "": decide_rebase(context, points, parent, frame)
+    parent = relative_parent(context, channel, frame)
+    var next := (frame + 1) % int(context.frames)
+    var a: Transform3D = context.values[channel][frame]
+    var b: Transform3D = context.values[channel][next]
+    var parent_a := Transform3D.IDENTITY
+    var parent_b := Transform3D.IDENTITY
+    if parent != "":
+        parent_a = context.values[parent][frame]
+        parent_b = end_pose(context, parent, frame)
+    var local_a := parent_a.affine_inverse() * a
+    var local_b := parent_b.affine_inverse() * b
+    if local_a.is_equal_approx(local_b): return
+    var slot_a: int = context.slots[channel][frame]
+    var slot_b: int = context.slots[channel][next]
+    var meshes: Dictionary = points.get("channel_" + channel, {})
+    if not meshes.has(slot_a) or not meshes.has(slot_b): return
+    var mesh_a: PackedVector3Array = meshes[slot_a]
+    var mesh_b: PackedVector3Array = meshes[slot_b]
+    var drawn_a := Lib.transformed(mesh_a, local_a)
+    var drawn_b := Lib.transformed(mesh_b, local_b)
+    var index_end := Lib.transformed(mesh_a, local_b)
+    var index_travel := Lib.mean_distance(drawn_a, index_end)
+    # Only a turn that moves the points more than their centroid can have a
+    # cheaper set explanation; skip the alignment otherwise.
+    var centroid_move := Lib.centroid(drawn_a).distance_to(Lib.centroid(drawn_b))
+    if index_travel <= 2.0 * centroid_move + 0.01: return
+    var index_cost := index_travel + (0.0 if slot_a == slot_b else Lib.chamfer(index_end, drawn_b))
+    var motion := Lib.icp(drawn_a, drawn_b, REBASE_ICP_ITERATIONS)
+    var set_end := Lib.transformed(drawn_a, motion)
+    var set_cost := Lib.mean_distance(drawn_a, set_end) + Lib.chamfer(set_end, drawn_b)
+    if set_cost >= index_cost - REBASE_TIE: return
+    if not context.ends.has(channel): context.ends[channel] = {}
+    context.ends[channel][frame] = parent_b * motion * local_a
+
+## Channel-space points of every part slot of an actor scene's channels, at
+## most REBASE_POINTS each (evenly strided), cached per scene; their full
+## triangles go to part_triangles.
+func channel_part_points(actor_path: String) -> Dictionary:
+    if part_points.has(actor_path): return part_points[actor_path]
+    var out := {}
+    var triangles := {}
+    var actor := (load(actor_path) as PackedScene).instantiate() as Node3D
+    var channels := actor.get_node_or_null("Channels")
+    if channels != null:
+        for channel in channels.get_children():
+            if not channel is Node3D: continue
+            var slots := {}
+            var surfaces := {}
+            for part in channel.get_children():
+                if not str(part.name).begins_with("part_"): continue
+                var all := PackedVector3Array()
+                var tris := PackedVector3Array()
+                for found in part.find_children("*", "MeshInstance3D", true, false):
+                    var instance := found as MeshInstance3D
+                    if instance.mesh == null: continue
+                    var to_channel := Transform3D.IDENTITY
+                    var node: Node = instance
+                    while node != null and node != channel:
+                        if node is Node3D: to_channel = (node as Node3D).transform * to_channel
+                        node = node.get_parent()
+                    for surface in instance.mesh.get_surface_count():
+                        var arrays := instance.mesh.surface_get_arrays(surface)
+                        var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+                        for p in vertices: all.append(to_channel * p)
+                        if arrays[Mesh.ARRAY_INDEX] == null:
+                            for p in vertices: tris.append(to_channel * p)
+                        else:
+                            for i in (arrays[Mesh.ARRAY_INDEX] as PackedInt32Array): tris.append(to_channel * vertices[i])
+                if all.is_empty(): continue
+                surfaces[int(str(part.name).trim_prefix("part_"))] = tris
+                var stride := maxi(1, ceili(float(all.size()) / REBASE_POINTS))
+                var sampled := PackedVector3Array()
+                for i in range(0, all.size(), stride): sampled.append(all[i])
+                slots[int(str(part.name).trim_prefix("part_"))] = sampled
+            if not slots.is_empty(): out[str(channel.name)] = slots
+            if not surfaces.is_empty(): triangles[str(channel.name)] = surfaces
+    actor.free()
+    part_points[actor_path] = out
+    part_triangles[actor_path] = triangles
+    return out
 
 func component(transform: Transform3D, part: String) -> Vector3:
     match part:
@@ -755,21 +1020,28 @@ func within_tolerance(curve: Array, segments: int) -> bool:
 ## The parent the interval is blended relative to: the frame's source parent,
 ## when that parent is itself tweened (or still) over the interval.
 func relative_parent(context: Dictionary, channel: String, frame: int) -> String:
+    var carrier: Variant = context.get("carriers", {}).get(channel, {}).get(frame)
+    if carrier != null: return carrier
     var parents: PackedStringArray = context.parents.get(channel, PackedStringArray())
     if parents.is_empty(): return ""
     var parent: String = parents[frame]
     if parent == "" or not context.values.has(parent): return ""
-    var next := (frame + 1) % int(context.frames)
     var values: Array = context.values[parent]
-    if values[frame] == values[next] or context.tweens[parent][frame]: return parent
+    if end_pose(context, parent, frame) == values[frame] or context.tweens[parent][frame]: return parent
     return ""
+
+## Where an interval of `channel` ends: the next source pose, or the re-based
+## end (rebase_plan) the part reaches before the source re-bases it.
+func end_pose(context: Dictionary, channel: String, frame: int) -> Transform3D:
+    var override: Variant = context.ends.get(channel, {}).get(frame)
+    if override != null: return override
+    return context.values[channel][(frame + 1) % int(context.frames)]
 
 ## Composed pose of `channel` at fraction s of interval `frame`; exact keys at both ends.
 func pose_at(context: Dictionary, channel: String, frame: int, s: float) -> Transform3D:
-    var next := (frame + 1) % int(context.frames)
     var values: Array = context.values[channel]
     var a: Transform3D = values[frame]
-    var b: Transform3D = values[next]
+    var b := end_pose(context, channel, frame)
     if s <= 0.0 or not context.tweens[channel][frame] or a == b: return a
     if s >= 1.0: return b
     var cache_key := "%s|%d|%s" % [channel, frame, str(s)]
@@ -779,28 +1051,41 @@ func pose_at(context: Dictionary, channel: String, frame: int, s: float) -> Tran
     if parent != "":
         var parents: Array = context.values[parent]
         var local_a: Transform3D = (parents[frame] as Transform3D).affine_inverse() * a
-        var local_b: Transform3D = (parents[next] as Transform3D).affine_inverse() * b
+        var local_b: Transform3D = end_pose(context, parent, frame).affine_inverse() * b
         pose = pose_at(context, parent, frame, s) * blend_rigid(context, local_a, local_b, s)
     else:
         pose = blend_rigid(context, a, b, s)
     context.cache[cache_key] = pose
     return pose
 
-## Rotation slerped, stretch/shear (what remains of the basis once the
-## rotation is factored out) and translation blended linearly.
+## The rigid part (rotation, from a polar decomposition) follows a screw: the
+## constant-twist motion from a's rigid frame to b's, a fraction s of the turn
+## about one fixed axis plus the same fraction of the slide along it. Stretch/
+## shear (what remains of the basis once the rotation is factored out) is
+## blended linearly.
+##
+## A screw does not depend on where a part's mesh origin happens to be. The
+## earlier blend (slerp about the part's own origin, origin moved in a straight
+## line) did: a part whose origin is away from what it turns about cut a chord,
+## and every child of a parent that re-bases (turns ~180 degrees with the
+## child's local frame turning back) collapsed through the parent's origin
+## between the two keys (Gogood's head and face leaving the body by up to
+## 0.6 m in state_29, eyes sliding into the face). With screws, a child whose
+## composed pose does not change between two keys stays put, whatever its
+## parent does, because the parent's twist and the child's local twist are
+## exact inverses (both are powers of the same rigid delta).
 func blend_rigid(context: Dictionary, a: Transform3D, b: Transform3D, s: float) -> Transform3D:
-    var origin := a.origin.lerp(b.origin, s)
     if signf(a.basis.determinant()) != signf(b.basis.determinant()):
         # A mirror flip has no rotation path; keep the component-wise blend.
         context.mirror += 1
-        return Transform3D(Basis(a.basis.x.lerp(b.basis.x, s), a.basis.y.lerp(b.basis.y, s), a.basis.z.lerp(b.basis.z, s)), origin)
+        return Transform3D(Basis(a.basis.x.lerp(b.basis.x, s), a.basis.y.lerp(b.basis.y, s), a.basis.z.lerp(b.basis.z, s)), a.origin.lerp(b.origin, s))
     var rotation_a := Lib.polar_rotation(a.basis)
     var rotation_b := Lib.polar_rotation(b.basis)
     var stretch_a := rotation_a.transposed() * a.basis
     var stretch_b := rotation_b.transposed() * b.basis
-    var rotation := Basis(Quaternion(rotation_a).slerp(Quaternion(rotation_b), s))
     var stretch := Basis(stretch_a.x.lerp(stretch_b.x, s), stretch_a.y.lerp(stretch_b.y, s), stretch_a.z.lerp(stretch_b.z, s))
-    return Transform3D(rotation * stretch, origin)
+    var twist := Lib.screw(Transform3D(rotation_a, a.origin), Transform3D(rotation_b, b.origin), s)
+    return Transform3D(twist.basis * stretch, twist.origin)
 
 ## An inherited scene of the accepted actor scene: the classic nodes and the
 ## classic default library stay as they are; group nodes, the per-channel

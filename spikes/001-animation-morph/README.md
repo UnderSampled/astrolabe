@@ -244,7 +244,8 @@ vertex, the part transforms and the camera aim) and checks it
 dormant interpolator does: the pose relative to the frame's source parent (the
 clip's hierarchy table, now exported by `correlate.py` as `tween_parents`) is
 blended as rotation (slerp), stretch and shear (linear) and translation
-(linear), then composed through the parent's own interpolated pose. A channel
+(linear; since replaced by a screw, see the intro capture below), then composed
+through the parent's own interpolated pose. A channel
 whose parent is held or absent blends its composed pose the same way. The
 tracks stay native: four linear Vector3 tracks per channel (basis columns and
 origin), every source key kept exactly, plus sub-keys sampled from that curve
@@ -603,24 +604,52 @@ Not done in this spike:
   scenes. `character.gd` plays `state_N` unchanged; the Movie Maker capture
   reached the source handoff with every sampled Hype and Gogood clip tweened.
   Recipe and capture script: `output/intro-enhanced/` (local, ignored).
-  That first capture was rejected (eyes vanish, Gogood's cape swings around
-  him). Two tween defects showed up in the game, and both are
-  in `smooth` as generated here:
-  - *Re-basing.* Gogood's cape (channel 26) turns 170 to 180 degrees between
-    frames that both draw it behind him. The source re-bases the part, often
-    with a stepped mesh swap. The rigid transform tween swings the old mesh
-    around the body for that interval. The capture holds such intervals
-    stepped: a turn of 120 degrees or more, or a stepped mesh swap with a
-    turn of 45 degrees or more.
-  - *Surface decals.* Eyes (Gogood 24/25, Hype 11/13, pigeon eyes) sit
-    millimetres above a part that is not their source parent. Tweening each
-    separately slides the decal through that surface. The capture keeps a
-    decal's source pose relative to the part it sits on (found
-    geometrically) for each interval.
+  That first capture was rejected: eyes vanish, Gogood's cape swings around
+  him, and his head leaves his body (1:30 to 1:38 of the 120 fps movie, the
+  spell he casts in `state_29`). The causes were all in `smooth` as
+  generated here. `convert.gd` now fixes them, and the capture packages its
+  clips unchanged:
+  - *Screw blend.* The translation was blended in a straight line in the
+    parent's frame. In `state_29` the cape (channel 26) is the source parent
+    of the neck chain (2, then head 4, eyes 24/25 and mouth 7), and it turns
+    179.5 degrees between frames while the neck turns only 2.5 degrees. The
+    straight-line blend sent the whole head through the cape's pivot,
+    0.6 to 1.0 m off the body. Each part's rigid motion is now a screw: a
+    constant twist about one axis, which does not depend on where the mesh
+    origin is. `verify_tween` checks this independently, by Chasles: the
+    motion so far commutes with the whole motion and slides that fraction
+    along its axis.
+  - *Re-basing.* For each admitted interval of a drawn part, two explanations
+    of the next frame's drawn points are compared in the parent's space,
+    each costed as mean travel plus the distance left at the key. One is the
+    source correspondence (vertex i to vertex i). The other is the smallest
+    rigid motion that aligns the two point sets (ICP). Where the second is
+    cheaper by more than 1 cm, the source has turned a self-similar part and
+    left its drawn shape nearly in place: the cape's 179-degree turns travel
+    0.5 m by correspondence and 0.12 m as a set. The part then follows the
+    small motion with its own mesh, and the source pose and mesh take over at
+    the key. Children are blended against the re-based end. Non-symmetric
+    turns tie, because ICP finds the same rotation (for example a 77-degree
+    turn), so they keep the source path. Hype has 570 re-based mesh changes
+    out of 9852.
+  - *Surface decals.* Eyes and mouths are flat leaf parts lying millimetres
+    above a larger part that is not their source parent (Gogood's eyes hang
+    from the neck and sit on the head). Over such an interval a decal is
+    blended relative to that part. Its distance from the surface, along the
+    line from its nearest surface point, is blended between the two keys'
+    values, so it slides over the face instead of cutting through it. The
+    distance is unsigned because the face mesh is double-sided.
 
-  An in-game check of the intro (eyes keep their pose on the part they sit
-  on; parts stay inside their two source poses) found 828 violations before
-  the fix and 0 after.
+  Checks after the fix: `verify-tween` finds 0 rigid failures, 0 mesh-state
+  mismatches and 0 declaration mismatches on all four rigs. The standalone
+  excursion scan of Gogood's library checks each part at mid-interval against
+  its two source poses (plus 15% and 2 cm). The cape went from 49 intervals
+  outside to 0, and the head (channel 4) from 9 to 0. Eyes and mouth have 3
+  intervals each at most 2 cm outside, all in `state_29` at frame 130; they
+  had up to 1.0 m before. What remains outside belongs to other clips:
+  states 47 and 51, and channel 60 in states 29 and 48, a spinning effect
+  whose 135-degree turn has no cheaper set explanation and keeps its source
+  path.
 - **Transitions between states.** The last frame of one state into the first
   of the next is stepped, as in the original's dormant mode.
 - **Morphing a large fold.** A frame-mesh change is a linear point morph; at

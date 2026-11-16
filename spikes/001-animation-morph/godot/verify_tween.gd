@@ -37,7 +37,7 @@ const TOLERANCE := 0.00001
 # column and 2 mm with straight sub-key segments; these leave margin for that.
 const RIGID_COLUMN := 0.01        # relative column length outside the source poses' range
 const RIGID_ARC_DEGREES := 1.0    # rotation off the shortest arc, or behind/ahead of the fraction
-const RIGID_JOINT := 0.006        # metres off the segment between the source joints
+const RIGID_JOINT := 0.006        # metres off the screw motion between the source poses
 
 func _initialize() -> void:
     var code := await run()
@@ -193,6 +193,24 @@ func run() -> int:
             var next := (frame + 1) % frames
             var start: float = times[frame]
             var span: float = (animation.length - start) if last else (times[next] - start)
+            # Re-based intervals (convert.gd rebase_plan) end at the declared
+            # re-based pose; their children are judged against it. Surface
+            # decals are blended against their carrier with a surface offset,
+            # not as a screw from the source parent: counted, judged by the
+            # independent surface/excursion probes instead.
+            var rebased: Dictionary = animation.get_meta("tween_rebased", {})
+            var decals: Dictionary = animation.get_meta("tween_carriers", {})
+            var judged := reference
+            var rebased_here := []
+            for channel in rebased:
+                if (rebased[channel] as Dictionary).has(frame): rebased_here.append(channel)
+            if not rebased_here.is_empty():
+                judged = reference.duplicate()
+                var moved: Dictionary = (reference[next] as Dictionary).duplicate()
+                var transforms: Dictionary = (reference[next].transforms as Dictionary).duplicate()
+                for channel in rebased_here: transforms[channel] = rebased[channel][frame]
+                moved["transforms"] = transforms
+                judged[next] = moved
             # What this interval should do with each converted channel's mesh.
             var expected_mesh := {}
             for channel in all_channels:
@@ -201,7 +219,7 @@ func run() -> int:
                 var entry: Variant = tween_nodes.get(channel, {}).get(slot_a)
                 var shape := -1
                 var tweened := false
-                if entry != null and slot_a != slot_b and entry.targets.has(slot_b) and gate(gates, channel, frame):
+                if entry != null and slot_a != slot_b and entry.targets.has(slot_b) and gate(gates, channel, frame) and not rebased_here.has(channel):
                     shape = int(entry.targets[slot_b])
                     tweened = true
                 expected_mesh[channel] = {"slot_a": slot_a, "slot_b": slot_b, "entry": entry, "shape": shape, "tweened": tweened}
@@ -215,7 +233,8 @@ func run() -> int:
                     else:
                         clip_observed.mesh_changes_stepped += 1
                         var reason := pair_class
-                        if entry != null and entry.targets.has(slot_b): reason = "transform interval not admitted (%s)" % gate_code(gates, channel, frame)
+                        if rebased_here.has(channel): reason = "re-based (set motion)"
+                        elif entry != null and entry.targets.has(slot_b): reason = "transform interval not admitted (%s)" % gate_code(gates, channel, frame)
                         elif ["exact", "uv_step", "flip_step"].has(pair_class): reason = "transform interval not admitted (%s)" % gate_code(gates, channel, frame)
                         stepped_reasons[reason] = int(stepped_reasons.get(reason, 0)) + 1
                         if last: wrap.wrap_mesh_changes_stepped += 1
@@ -233,15 +252,18 @@ func run() -> int:
                     var node := alternate.get_node("Channels/channel_%s" % channel) as Node3D
                     between.channel_checks += 1
                     var bad := false
-                    if admitted and a != b:
+                    if admitted and a != b and (decals.get(channel, {}) as Dictionary).has(frame):
+                        between["decal_interval_checks"] = int(between.get("decal_interval_checks", 0)) + 1
+                    elif admitted and a != b:
                         between.tweened_channel_checks += 1
+                        if rebased_here.has(channel): between["rebased_interval_checks"] = int(between.get("rebased_interval_checks", 0)) + 1
                         var parent := ""
                         var list: PackedStringArray = parents.get(channel, PackedStringArray())
                         if not list.is_empty() and list[frame] != "" and reference[frame].transforms.has(list[frame]):
                             var pa: Transform3D = reference[frame].transforms[list[frame]]
                             var pb: Transform3D = reference[next].transforms[list[frame]]
                             if pa == pb or gate(gates, list[frame], frame): parent = list[frame]
-                        var problem := rigid_problem(alternate, reference, frame, next, channel, parent, node.transform, c, between)
+                        var problem := rigid_problem(alternate, judged, frame, next, channel, parent, node.transform, c, between)
                         bad = not problem.is_empty()
                         if bad:
                             between.rigid_failures += 1
@@ -414,9 +436,25 @@ func rigid_problem(alternate: Node3D, reference: Array, frame: int, next: int, c
     var lag := absf(to_live - total * c)
     between.worst_fraction_error_degrees = maxf(between.worst_fraction_error_degrees, lag)
     if lag > RIGID_ARC_DEGREES: problem = "rotation %.2f of %.2f deg at fraction %.2f" % [to_live, total, c]
-    var joint := live.origin.distance_to(a.origin.lerp(b.origin, c))
+    # The rigid motion so far must be part of one screw (Chasles): the motion
+    # from a to the live pose commutes with the whole motion from a to b, and
+    # slides along that screw's axis by fraction c of the whole slide. Judged
+    # on points around the joint, on the rigid frames (stretch factored out).
+    var ra := Transform3D(Basis(qa), a.origin)
+    var whole := Transform3D(Basis(qb), b.origin) * ra.affine_inverse()
+    var part := Transform3D(Basis(q), live.origin) * ra.affine_inverse()
+    var joint := 0.0
+    for offset in [Vector3.ZERO, Vector3(0.1, 0, 0), Vector3(0, 0.1, 0), Vector3(0, 0, 0.1)]:
+        var p: Vector3 = a.origin + offset
+        joint = maxf(joint, (whole * (part * p)).distance_to(part * (whole * p)))
+    var whole_q := Quaternion(whole.basis.orthonormalized())
+    if absf(whole_q.get_angle()) > 0.001:
+        var axis := whole_q.get_axis().normalized()
+        joint = maxf(joint, absf(axis.dot(part.origin) - c * axis.dot(whole.origin)))
+    else:
+        joint = maxf(joint, live.origin.distance_to(a.origin.lerp(b.origin, c)))
     between.worst_joint_error = maxf(between.worst_joint_error, joint)
-    if joint > RIGID_JOINT: problem = "joint %s m off its source segment" % str(joint)
+    if joint > RIGID_JOINT: problem = "joint %s m off the screw between the source poses" % str(joint)
     return problem
 
 ## The rotation nearest a basis (its polar factor), via the dominant

@@ -215,6 +215,168 @@ static func drawn_instances(actor: Node3D, only_channels: Dictionary = {}) -> Ar
         })
     return out
 
+## The rigid frame a fraction s along the screw from a to b (both orthonormal,
+## right-handed): the delta b * a^-1 is a turn by angle θ about an axis
+## through point c plus a slide along it; s of both is applied to a. Exact at
+## s = 0 and 1. Interpolating the delta (not the frames) makes the path
+## independent of where the frame's origin is: a point on the axis does not
+## move, and conjugating both frames by one rigid frame conjugates the path.
+static func screw(a: Transform3D, b: Transform3D, s: float) -> Transform3D:
+    if s <= 0.0: return a
+    if s >= 1.0: return b
+    var delta := b * a.affine_inverse()
+    var q := Quaternion(delta.basis.orthonormalized())
+    if q.w < 0.0: q = -q
+    var angle := q.get_angle()
+    if angle < 0.000001:
+        return Transform3D(a.basis, a.origin.lerp(b.origin, s))
+    var axis := q.get_axis().normalized()
+    var slide := axis * axis.dot(delta.origin)
+    var across := delta.origin - slide
+    # The point on the axis nearest the origin: (I - R) c = across, c ⟂ axis.
+    var c := 0.5 * (across + axis.cross(across) / tan(angle * 0.5))
+    var turn := Basis(axis, angle * s)
+    return Transform3D(turn * a.basis, turn * (a.origin - c) + c + slide * s)
+
+static func transformed(points: PackedVector3Array, transform: Transform3D) -> PackedVector3Array:
+    var out := PackedVector3Array()
+    out.resize(points.size())
+    for i in points.size(): out[i] = transform * points[i]
+    return out
+
+static func centroid(points: PackedVector3Array) -> Vector3:
+    var sum := Vector3.ZERO
+    for p in points: sum += p
+    return sum / maxf(1.0, points.size())
+
+## Mean distance between corresponding points.
+static func mean_distance(a: PackedVector3Array, b: PackedVector3Array) -> float:
+    var sum := 0.0
+    for i in a.size(): sum += a[i].distance_to(b[i])
+    return sum / maxf(1.0, a.size())
+
+static func nearest(p: Vector3, points: PackedVector3Array) -> Vector3:
+    var best := INF
+    var found := p
+    for q in points:
+        var d := p.distance_squared_to(q)
+        if d < best:
+            best = d
+            found = q
+    return found
+
+## [distance, unit direction from the surface to p] for the nearest of
+## `triangles` (3 points each) placed by `transform`. Unsigned: character
+## meshes are often double-sided (coincident triangles of opposite winding),
+## so a winding sign is not a side. The direction falls back to the face
+## normal when p is on the surface.
+static func surface_hit(p: Vector3, triangles: PackedVector3Array, transform: Transform3D) -> Array:
+    var best := INF
+    var result := [0.0, Vector3.UP]
+    var i := 0
+    while i + 2 < triangles.size():
+        var a := transform * triangles[i]
+        var b := transform * triangles[i + 1]
+        var c := transform * triangles[i + 2]
+        i += 3
+        var normal := (b - a).cross(c - a)
+        if normal.length_squared() < 1e-16: continue
+        var q := closest_on_triangle(p, a, b, c)
+        var d := p.distance_to(q)
+        if d < best:
+            best = d
+            result = [d, (p - q) / d if d > 0.000001 else normal.normalized()]
+    return result
+
+static func surface_distance(p: Vector3, triangles: PackedVector3Array, transform: Transform3D) -> float:
+    return surface_hit(p, triangles, transform)[0]
+
+## Ericson, Real-Time Collision Detection 5.1.5.
+static func closest_on_triangle(p: Vector3, a: Vector3, b: Vector3, c: Vector3) -> Vector3:
+    var ab := b - a
+    var ac := c - a
+    var ap := p - a
+    var d1 := ab.dot(ap)
+    var d2 := ac.dot(ap)
+    if d1 <= 0.0 and d2 <= 0.0: return a
+    var bp := p - b
+    var d3 := ab.dot(bp)
+    var d4 := ac.dot(bp)
+    if d3 >= 0.0 and d4 <= d3: return b
+    var vc := d1 * d4 - d3 * d2
+    if vc <= 0.0 and d1 >= 0.0 and d3 <= 0.0: return a + ab * (d1 / (d1 - d3))
+    var cp := p - c
+    var d5 := ab.dot(cp)
+    var d6 := ac.dot(cp)
+    if d6 >= 0.0 and d5 <= d6: return c
+    var vb := d5 * d2 - d1 * d6
+    if vb <= 0.0 and d2 >= 0.0 and d6 <= 0.0: return a + ac * (d2 / (d2 - d6))
+    var va := d3 * d6 - d5 * d4
+    if va <= 0.0 and (d4 - d3) >= 0.0 and (d5 - d6) >= 0.0: return b + (c - b) * ((d4 - d3) / ((d4 - d3) + (d5 - d6)))
+    var denom := 1.0 / (va + vb + vc)
+    return a + ab * (vb * denom) + ac * (vc * denom)
+
+## Symmetric mean nearest-point distance between two point sets.
+static func chamfer(a: PackedVector3Array, b: PackedVector3Array) -> float:
+    var sum := 0.0
+    for p in a: sum += p.distance_to(nearest(p, b))
+    for p in b: sum += p.distance_to(nearest(p, a))
+    return sum / maxf(1.0, a.size() + b.size())
+
+## Rigid transform aligning point set a to point set b (no correspondence):
+## iterative closest points in both directions, starting from the centroid
+## shift; each step's best rotation from Horn's quaternion method.
+static func icp(a: PackedVector3Array, b: PackedVector3Array, iterations: int) -> Transform3D:
+    var result := Transform3D(Basis.IDENTITY, centroid(b) - centroid(a))
+    for iteration in iterations:
+        var moved := transformed(a, result)
+        var source := PackedVector3Array()
+        var target := PackedVector3Array()
+        for p in moved:
+            source.append(p)
+            target.append(nearest(p, b))
+        for q in b:
+            source.append(nearest(q, moved))
+            target.append(q)
+        var step := best_rigid(source, target)
+        result = step * result
+        if step.origin.length() < 0.000001 and step.basis.is_equal_approx(Basis.IDENTITY): break
+    return result
+
+## The rigid transform minimizing the squared distances from source[i] to
+## target[i] (Horn 1987: the dominant eigenvector of a symmetric 4x4 matrix,
+## here by shifted power iteration).
+static func best_rigid(source: PackedVector3Array, target: PackedVector3Array) -> Transform3D:
+    var cs := centroid(source)
+    var ct := centroid(target)
+    var m := [[0.0, 0.0, 0.0], [0.0, 0.0, 0.0], [0.0, 0.0, 0.0]]
+    for i in source.size():
+        var p := source[i] - cs
+        var q := target[i] - ct
+        for r in 3:
+            for c in 3: m[r][c] += p[r] * q[c]
+    var n := [[m[0][0] + m[1][1] + m[2][2], m[1][2] - m[2][1], m[2][0] - m[0][2], m[0][1] - m[1][0]],
+        [m[1][2] - m[2][1], m[0][0] - m[1][1] - m[2][2], m[0][1] + m[1][0], m[2][0] + m[0][2]],
+        [m[2][0] - m[0][2], m[0][1] + m[1][0], -m[0][0] + m[1][1] - m[2][2], m[1][2] + m[2][1]],
+        [m[0][1] - m[1][0], m[2][0] + m[0][2], m[1][2] + m[2][1], -m[0][0] - m[1][1] + m[2][2]]]
+    var shift := 0.0
+    for r in 4:
+        for c in 4: shift += absf(n[r][c])
+    var v := [1.0, 0.0, 0.0, 0.0]
+    for iteration in 100:
+        var w := [0.0, 0.0, 0.0, 0.0]
+        for r in 4:
+            for c in 4: w[r] += (n[r][c] + (shift if r == c else 0.0)) * v[c]
+        var length := sqrt(w[0] * w[0] + w[1] * w[1] + w[2] * w[2] + w[3] * w[3])
+        if length == 0.0: return Transform3D(Basis.IDENTITY, ct - cs)
+        var change := 0.0
+        for r in 4:
+            change += absf(w[r] / length - v[r])
+            v[r] = w[r] / length
+        if change < 0.0000001: break
+    var rotation := Basis(Quaternion(v[1], v[2], v[3], v[0]).normalized())
+    return Transform3D(rotation, ct - rotation * cs)
+
 ## The rotation factor of the polar decomposition (basis = rotation * symmetric
 ## stretch), by Higham's iteration; a mirrored basis is factored with its sign.
 static func polar_rotation(basis: Basis) -> Basis:
