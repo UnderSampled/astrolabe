@@ -603,6 +603,24 @@ Not done in this spike:
   scenes. `character.gd` plays `state_N` unchanged; the Movie Maker capture
   reached the source handoff with every sampled Hype and Gogood clip tweened.
   Recipe and capture script: `output/intro-enhanced/` (local, ignored).
+  That first capture was rejected (eyes vanish, Gogood's cape swings around
+  him). Two tween defects showed up in the game, and both are
+  in `smooth` as generated here:
+  - *Re-basing.* Gogood's cape (channel 26) turns 170 to 180 degrees between
+    frames that both draw it behind him. The source re-bases the part, often
+    with a stepped mesh swap. The rigid transform tween swings the old mesh
+    around the body for that interval. The capture holds such intervals
+    stepped: a turn of 120 degrees or more, or a stepped mesh swap with a
+    turn of 45 degrees or more.
+  - *Surface decals.* Eyes (Gogood 24/25, Hype 11/13, pigeon eyes) sit
+    millimetres above a part that is not their source parent. Tweening each
+    separately slides the decal through that surface. The capture keeps a
+    decal's source pose relative to the part it sits on (found
+    geometrically) for each interval.
+
+  An in-game check of the intro (eyes keep their pose on the part they sit
+  on; parts stay inside their two source poses) found 828 violations before
+  the fix and 0 after.
 - **Transitions between states.** The last frame of one state into the first
   of the next is stepped, as in the original's dormant mode.
 - **Morphing a large fold.** A frame-mesh change is a linear point morph; at
