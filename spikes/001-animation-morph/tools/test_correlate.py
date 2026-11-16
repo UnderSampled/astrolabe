@@ -51,11 +51,12 @@ def moved(source):
 
 
 def relation(other, base=BASE):
+    """(class, facts, corner map or None) of the pair base -> other."""
     a = correlate.describe(base)
     b = correlate.describe(other)
-    result = correlate.relate(a, base, b, other, NoTextures())
-    mapping = correlate.corner_map(a, b, base, other) if result["relation"] in ("exact", "uv_animated", "retriangulated") else None
-    return result, mapping, a, b
+    kind, facts = correlate.classify_pair(a, base, b, other, NoTextures())
+    mapping = correlate.corner_map(a, b, base, other) if kind in correlate.TWEEN_CLASSES else None
+    return {"relation": kind, "reasons": [facts["detail"]], "facts": facts}, mapping, a, b
 
 
 def corner_points(source):
@@ -83,6 +84,8 @@ def main():
             same_uv = all(base_corners[k][1] == other_corners[v][1] for k, v in enumerate(mapping[0]["corners"]))
             detail["map_same_point"] = same_point
             detail["map_same_uv"] = same_uv
+            # Every tweenable class needs the same POINT at every corner; only
+            # `exact` also keeps the corner's UV.
             ok = ok and same_point and (same_uv or expected != "exact")
         detail["ok"] = ok
         cases.append(detail)
@@ -109,21 +112,36 @@ def main():
     # 4. One corner's UV value changed (per-frame UV animation).
     uv_changed = moved(BASE)
     uv_changed["submeshes"][0]["texcoords"][4] = [0.5, 0.9]
-    case("one UV value changed", uv_changed, "uv_animated")
+    case("one UV value changed", uv_changed, "uv_step", check_map=True)
 
     # 5. UV seam assignment swapped between the triangles around the seam point.
     seam = moved(BASE)
     seam["submeshes"][0]["uv_indices"] = [[0, 6, 4], [0, 4, 3], [1, 2, 5], [1, 5, 7]]
-    case("UV seam sides swapped", seam, "uv_animated")
+    case("UV seam sides swapped", seam, "uv_step", check_map=True)
 
     # 6. A quad's diagonal flipped (re-triangulated bend).
     flipped = moved(BASE)
     flipped["submeshes"][0]["triangles"] = [[0, 1, 3], [1, 4, 3], [1, 2, 5], [1, 5, 4]]
     flipped["submeshes"][0]["uv_indices"] = [[0, 1, 3], [1, 4, 3], [6, 2, 5], [6, 5, 7]]
-    case("quad diagonal flipped", flipped, "retriangulated")
+    case("quad diagonal flipped", flipped, "flip_step", check_map=True)
     result, _, _, _ = relation(flipped)
-    cases[-1]["skew_measured"] = result["retriangulation_skew"]
-    cases[-1]["ok"] = cases[-1]["ok"] and result["retriangulation_skew"] > 0.0
+    cases[-1]["flipped_quads"] = result["facts"]["flipped_quads"]
+    cases[-1]["ok"] = cases[-1]["ok"] and result["facts"]["flipped_quads"] == 1
+
+    # 6b. A triangle replaced by one that is NOT the other diagonal of a quad:
+    #     same points, but not a re-triangulation. Never morphed.
+    rewired = moved(BASE)
+    rewired["submeshes"][0]["triangles"] = [[0, 1, 4], [0, 4, 3], [1, 2, 5], [2, 5, 3]]
+    rewired["submeshes"][0]["uv_indices"] = [[0, 1, 4], [0, 4, 3], [6, 2, 5], [2, 5, 3]]
+    case("a triangle rewired, not a diagonal flip", rewired, "topology_other")
+
+    # 6c. A flipped diagonal without per-point normals: the flipped triangles
+    #     have no frame normal in the source's corner order. Never morphed.
+    flat_base = copy.deepcopy(BASE)
+    flat_base["normals"] = []
+    flat_flipped = copy.deepcopy(flipped)
+    flat_flipped["normals"] = []
+    case("diagonal flip with face normals only", flat_flipped, "topology_other", base=flat_base)
 
     # 7. Every triangle wound the other way.
     mirrored = moved(BASE)
@@ -136,24 +154,23 @@ def main():
     material["submeshes"][0]["material"] = "fix:/materials/other"
     case("material differs", material, "material_switch")
 
-    # 9. Same texture and same VERTEX COUNT, but point indices mean something else.
-    renumbered = moved(BASE)
-    sigma = [3, 5, 0, 4, 1, 2]
-    renumbered["positions"] = [renumbered["positions"][sigma.index(i)] for i in range(6)]
-    renumbered["submeshes"][0]["triangles"] = [[0, 2, 5], [0, 5, 1], [2, 4, 3], [2, 3, 5]]
-    case("same texture and count, unrelated point numbering", renumbered, "unrelated")
+    # 9. Same texture and same VERTEX COUNT, but another surface altogether.
+    other_surface = moved(BASE)
+    other_surface["submeshes"][0]["triangles"] = [[0, 1, 3], [1, 4, 3], [1, 2, 4], [2, 5, 4]]
+    other_surface["submeshes"][0]["uv_indices"] = [[0, 2, 3], [2, 5, 3], [1, 6, 4], [6, 7, 4]]
+    case("same texture and count, another triangulated surface", other_surface, "no_shared_triangle")
 
     # 10. One point more (count differs).
     extra = moved(BASE)
     extra["positions"].append([3, 0, 0])
     extra["normals"].append([0.0, 0.0, 1.0])
-    case("point count differs", extra, "unrelated")
+    case("point count differs", extra, "count_differs")
 
     # 11. One triangle fewer.
     fewer = moved(BASE)
     fewer["submeshes"][0]["triangles"] = TRIANGLES[:3]
     fewer["submeshes"][0]["uv_indices"] = UV_INDICES[:3]
-    case("triangle count differs", fewer, "unrelated")
+    case("triangle count differs", fewer, "count_differs")
 
     # 12. Double-sided faces (each triangle twice, opposite windings) stay exact.
     double = model(POINTS, TRIANGLES + [[t[0], t[2], t[1]] for t in TRIANGLES], UV_INDICES + [[u[0], u[2], u[1]] for u in UV_INDICES], TEXCOORDS)
@@ -168,13 +185,40 @@ def main():
     # 14. A frame without per-point normals cannot be a shape of one that has them.
     no_normals = moved(BASE)
     no_normals["normals"] = []
-    case("normal channel presence differs", no_normals, "unrelated")
+    case("normal channel presence differs", no_normals, "count_differs")
+
+    # 14b. Material AND UVs differ: neither a pure texture swap nor a morph.
+    both = copy.deepcopy(uv_changed)
+    both["submeshes"][0]["material"] = "fix:/materials/other"
+    case("material and UVs differ", both, "material_differs")
+    # The report-only facts say what such a pair is otherwise and how far it moves.
+    result, _, _, _ = relation(both)
+    facts = result["facts"]
+    cases.append({"name": "material_differs facts: geometry relation, point motion, part size",
+                  "ok": facts["geometry_relation"] == "uv_animated" and abs(facts["point_motion"] - 0.6) < 1e-9 and abs(facts["part_size"] - (5.04 ** 0.5)) < 1e-9,
+                  "got": [facts["geometry_relation"], facts["point_motion"], facts["part_size"]]})
+    result, _, _, _ = relation(extra)
+    cases.append({"name": "count_differs facts: no point motion claimed", "ok": result["facts"]["point_motion"] is None})
+
+    # 14c. Mirror image with a flipped diagonal on top.
+    mirror_flip = copy.deepcopy(flipped)
+    mirror_flip["submeshes"][0]["triangles"] = [[t[0], t[2], t[1]] for t in mirror_flip["submeshes"][0]["triangles"]]
+    mirror_flip["submeshes"][0]["uv_indices"] = [[u[0], u[2], u[1]] for u in mirror_flip["submeshes"][0]["uv_indices"]]
+    case("mirror image with a flipped diagonal", mirror_flip, "mirrored")
 
     # 15. Exact signatures: equal only for exact pairs.
     signature = correlate.exact_signature(correlate.describe(BASE))
     cases.append({"name": "exact signature equal for exact pair", "ok": signature == correlate.exact_signature(correlate.describe(shuffled))})
-    cases.append({"name": "exact signature differs for uv_animated pair", "ok": signature != correlate.exact_signature(correlate.describe(uv_changed))})
-    cases.append({"name": "exact signature differs for retriangulated pair", "ok": signature != correlate.exact_signature(correlate.describe(flipped))})
+    cases.append({"name": "exact signature differs for uv_step pair", "ok": signature != correlate.exact_signature(correlate.describe(uv_changed))})
+    cases.append({"name": "exact signature differs for flip_step pair", "ok": signature != correlate.exact_signature(correlate.describe(flipped))})
+
+    # 16. A point numbering that differs but is recoverable through unique UV
+    #     triples is REPORTED as such (and still not morphed by index).
+    sigma = [3, 5, 0, 4, 1, 2]
+    permuted = moved(BASE)
+    permuted["positions"] = [permuted["positions"][sigma.index(i)] for i in range(6)]
+    permuted["submeshes"][0]["triangles"] = [[sigma[p] for p in t] for t in TRIANGLES]
+    case("point numbering permuted, UV triples identify it", permuted, "permuted")
 
     failed = [c for c in cases if not c["ok"]]
     report = {"cases": len(cases), "failed": len(failed), "results": cases}

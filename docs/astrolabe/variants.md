@@ -71,3 +71,50 @@ them, and "classic" is simply the base without the pack.
 
 A future Unity target reuses the same split: the same decoded data, with its own
 conversion profiles and modules. See the C# / Unity section of the README.
+
+## 6. Spike lessons: animation morph alternates (not activated)
+
+[Spike 001](../../spikes/001-animation-morph/README.md) tried sections 2 and 4
+on real clips in an isolated preview project. **Nothing from it is in the
+converter or the game**, and the faithful stepped clips stay the default. What
+it suggests for a later integration:
+
+- **Stepped is the faithful default.** The original shipped with its own frame
+  interpolation switched off
+  ([frame meshes and tweening](../../notes/research/animation-frame-meshes-and-tweening.md)).
+  Tweening is an opt-in presentation choice.
+- **Morph targets alone cover little, and nothing got smaller.** Only 8% of the
+  frame-to-frame mesh changes in the Manor and the Brigand are between frames
+  that can share one blend-shape mesh. Tweening the other same-point parts
+  needs a transition mesh per source frame: the points move, while UVs and quad
+  diagonals step at the source frame as they do in the original. That reaches
+  44% of the changes. The alternates sit beside the original frames, so they
+  cost memory and load time.
+- **The existing seams were enough.** An inherited actor scene adds nodes, and
+  alternate AnimationLibraries are attached under names beside the default one,
+  as `restored/` already is. Switching replays the same clip at the same time.
+  No registry or settings framework was needed.
+- **A runtime choice needs alternates at their own paths.** A same-path resource
+  pack is a load-time, one-way choice: it cannot be unmounted, and a live scene
+  keeps its cached classic resources.
+- **A clip start is the one hook.** The nodes an alternate adds are hidden before
+  any clip plays; the chosen library's clip then shows what it uses.
+- **User edits live in their own folder**, as inherited scenes, materials and
+  libraries that reference generated alternates. After a regeneration the
+  generator reports, per user file, whether everything it uses still exists; an
+  incompatible override is refused, never repaired or merged.
+- **Tween part transforms as the original would, relative to the parent.**
+  Blending matrices already composed to the actor root shrinks a turning part
+  (by a quarter for one 85° step of Hype's landing). Blending the pose relative
+  to the frame's source parent (rotation slerp, stretch and translation
+  linear) and composing it again keeps parts rigid and joints attached. A
+  skeleton does this natively.
+- **Known transforms are enough for a skinned character.** One bone per
+  source channel, a leaf bone per frame mesh (scale 1 shown, 0 hidden) and the
+  parts merged into skinned meshes with every vertex on one bone reproduce
+  every source frame; no bone or weight has to be inferred. Godot skins
+  normals with the bone matrix itself, so keys that stretch a part unevenly
+  light it approximately.
+- **Open before any integration:** contact areas and configuration swaps of the
+  parts an alternate hides, the memory cost of keeping every alternate loaded,
+  and levels beyond the Manor and Brigand.

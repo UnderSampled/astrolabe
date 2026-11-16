@@ -40,36 +40,41 @@ def main():
         "actor_scenes": inventory["actor_scenes"], "scan_seconds": inventory["seconds"],
         "correlate_seconds": correlation["seconds"],
     }
-    totals = correlation["totals"]
-    swaps = correlation["adjacent_swap_frames_by_relation"]
-    swap_total = sum(swaps.values())
+    ledger = load(f"{report}/diagnose-all.json")
     summary["coverage"] = {
-        "totals": totals,
-        "swap_frames": swaps,
-        "swap_frame_shares": {k: round(100.0 * v / swap_total, 1) for k, v in swaps.items()},
-        "distinct_pairs": correlation["distinct_swapped_mesh_pairs_by_relation"],
-        "exact_frame_share_of_multi_mesh_channels": round(100.0 * totals["multi_mesh_frames_exact_morph"] / totals["multi_mesh_frames"], 1),
-        "close_frame_share_of_multi_mesh_channels": round(100.0 * totals["multi_mesh_frames_close_morph"] / totals["multi_mesh_frames"], 1),
+        "totals": correlation["totals"],
+        "mesh_changes": correlation["mesh_changes"],
+        "mesh_changes_by_class": correlation["mesh_changes_by_class"],
+        "mesh_changes_tweened": correlation["mesh_changes_tweened"],
+        "distinct_mesh_pairs_by_class": correlation["distinct_mesh_pairs_by_class"],
+        "transform_gate_codes": correlation["transform_gate_codes"],
+        "ledger": ledger,
     }
     rigs = {}
     for rig in convert["rigs"]:
         key = rig["key"]
         entry = {"name": NAMES.get(key, rig["family"]), "seconds": rig["seconds"], "clips": rig["clips"]}
         directory = rig["directory"].replace("res://", project + "/")
-        classic_library = next(r["library"] for r in correlation["rigs"] if r["key"] == key).replace("res://", project + "/")
+        plan = next(r for r in correlation["rigs"] if r["key"] == key)
+        classic_library = plan["library"].replace("res://", project + "/")
+
+        def size(name):
+            return os.path.getsize(directory + "/" + name) if os.path.exists(directory + "/" + name) else 0
+
         entry["bytes"] = {
             "classic_library": os.path.getsize(classic_library),
-            "morph_library": os.path.getsize(directory + "/morph.animations.res") if os.path.exists(directory + "/morph.animations.res") else 0,
-            "tween_library": os.path.getsize(directory + "/smooth.animations.res") if os.path.exists(directory + "/smooth.animations.res") else 0,
-            "morph_meshes": sum(g["bytes"] for g in rig["groups"]),
-            "classic_frame_meshes_they_cover": sum(g["classic_frame_mesh_bytes"] for g in rig["groups"]),
+            "morph_library": size("morph.animations.res"),
+            "tween_library": size("smooth.animations.res"),
+            "exact_group_meshes": sum(g["bytes"] for g in rig["groups"]),
+            "classic_frame_meshes_in_exact_groups": sum(g["classic_frame_mesh_bytes"] for g in rig["groups"]),
+            "transition_meshes": sum(g["bytes"] for g in rig["transitions"]),
             "actor_scenes": sum(os.path.getsize(a["path"].replace("res://", project + "/")) for a in rig["actors"]),
         }
-        entry["groups"] = [{"id": g["id"], "shapes": g["shapes"], "vertices": g["vertices"], "surfaces": g["surfaces"], "channels": g["channels"]} for g in rig["groups"]]
-        plan = next(r for r in correlation["rigs"] if r["key"] == key)
-        shown = sum(c["frames_shown"] for c in plan["channels"].values())
-        entry["multi_mesh_channel_frames"] = shown
-        entry["exact_morph_frames"] = sum(c["frames_exact_morph"] for c in plan["channels"].values())
+        entry["exact_groups"] = [{"id": g["id"], "shapes": g["shapes"], "vertices": g["vertices"], "surfaces": g["surfaces"], "channels": g["channels"]} for g in rig["groups"]]
+        entry["transition_meshes"] = len(rig["transitions"])
+        entry["transition_shapes"] = sum(g["shapes"] for g in rig["transitions"])
+        entry["multi_mesh_frame_samples"] = sum(c["frame_samples"] for c in plan["channels"].values())
+        entry["frame_samples_in_exact_groups"] = sum(c["frame_samples_in_exact_groups"] for c in plan["channels"].values())
         verify = load(f"{report}/verify-{key}.json")
         if verify:
             entry["stepped"] = {
@@ -86,10 +91,13 @@ def main():
             }
         tween = load(f"{report}/verify-tween-{key}.json")
         if tween:
-            entry["tween"] = {k: tween[k] for k in ("A_source_frame_times", "B_between_frames", "C_loop_boundary", "declared_by_generator", "seconds")}
+            entry["tween"] = {k: tween[k] for k in ("A_source_frame_times", "B_between_frames", "C_loop_boundary", "E_observed", "E_declaration_mismatches",
+                                                    "mesh_changes_tweened_by_class", "mesh_changes_stepped_by_reason", "seconds")}
             entry["tween"]["D_runtime_advance"] = {k: v for k, v in tween["D_runtime_advance"].items() if k != "clips"}
         renders = {}
-        for path in glob.glob(f"{report}/render-{key}-*.json"):
+        for path in sorted(glob.glob(f"{report}/render-{key}-*.json")):
+            if "experiment" in path:
+                continue
             r = load(path)
             renders["unshaded" if path.endswith("-unshaded.json") else "lit"] = {
                 "clip": r["clip"], "frames": r["frames"], "fps": r["fps"],
@@ -110,30 +118,32 @@ def main():
         demo = load(f"{report}/preview-demo-{key}.json")
         if demo:
             entry["control_demo"] = {k: demo[k] for k in ("switches", "failures", "loop_wraps_during_demo", "clip", "scene")}
+        clip_ledger = sorted(glob.glob(f"{report}/diagnose-*-{key}-*.json"))
         rigs[key] = entry
     summary["rigs"] = rigs
+    summary["reference_clip"] = load(f"{report}/diagnose-hype-state_361.json")
     summary["generator"] = {"assets": len(manifest["assets"]), "options": manifest["options"], "convert_seconds": convert["seconds"],
                             "bytes": sum(a["bytes"] for a in manifest["assets"].values())}
     overrides = {}
-    for tag in ("baseline", "regen-same", "regen-changed", "invalidated", "restored"):
-        check = load(f"{report}/override-check-{tag}.json")
-        if check:
-            overrides[tag] = {"summary": check["summary"], "effects": {}}
-            for who in ("crow", "pigeon"):
-                effect = load(f"{report}/override-effect-{tag}-{who}.json")
-                if effect:
-                    applied = effect["applied"]
-                    overrides[tag]["effects"][who] = {
-                        "refused": effect["refused"], "scene_used": effect["scene_used"].split("/")[-1],
-                        "user_bytes_unchanged": all(effect["user_bytes_unchanged"].values()),
-                        "user_material_active": applied.get("user_material_is_override"),
-                        "active_albedo_color": applied.get("active_albedo_color"),
-                        "user_clip_peak_weight": (applied.get("user_clip") or {}).get("peak_weight_received_by_mesh"),
-                        "generated_clip_peak_weight": (applied.get("user_clip") or {}).get("generated_clip_peak_weight"),
-                        "group_nodes": applied.get("group_nodes_from_current_base"),
-                        "mean_drawn_color": (effect.get("render") or {}).get("mean_drawn_color"),
-                        "refusal_reasons": effect["refusal_reasons"],
-                    }
+    for path in sorted(glob.glob(f"{report}/override-check-*.json")):
+        tag = os.path.basename(path)[len("override-check-"):-len(".json")]
+        check = load(path)
+        overrides[tag] = {"summary": check["summary"], "effects": {}}
+        for effect_path in sorted(glob.glob(f"{report}/override-effect-{tag}-*.json")):
+            who = os.path.basename(effect_path)[len(f"override-effect-{tag}-"):-len(".json")]
+            effect = load(effect_path)
+            applied = effect["applied"]
+            overrides[tag]["effects"][who] = {
+                "refused": effect["refused"], "scene_used": effect["scene_used"].split("/")[-1],
+                "verdicts": effect["generator_verdicts"],
+                "user_bytes_unchanged": all(effect["user_bytes_unchanged"].values()),
+                "user_material_active": applied.get("user_material_is_override"),
+                "active_albedo_color": applied.get("active_albedo_color"),
+                "user_clip_peak_weight": (applied.get("user_clip") or {}).get("peak_weight_received_by_mesh"),
+                "generated_clip_peak_weight": (applied.get("user_clip") or {}).get("generated_clip_peak_weight"),
+                "mean_drawn_color": (effect.get("render") or {}).get("mean_drawn_color"),
+                "refusal_reasons": effect["refusal_reasons"],
+            }
     summary["overrides"] = overrides
     for name in ("edit-reload", "pack-toggle", "correlate-cases", "engine-facts"):
         summary[name] = load(f"{report}/{name}.json")
@@ -142,29 +152,39 @@ def main():
     def mb(value):
         return f"{value / 1e6:.2f}"
 
-    print("| Actor | multi-mesh channel frames | exact morph frames | classic lib MB | morph lib MB | tween lib MB | frame meshes covered KB | morph meshes KB |")
-    print("| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |")
-    for key, e in rigs.items():
-        b = e["bytes"]
-        print(f"| {e['name']} | {e['multi_mesh_channel_frames']:,} | {e['exact_morph_frames']:,} | {mb(b['classic_library'])} | {mb(b['morph_library'])} | {mb(b['tween_library'])} | {b['classic_frame_meshes_they_cover'] / 1e3:.1f} | {b['morph_meshes'] / 1e3:.1f} |")
-    print()
-    print("| Actor | clips | frames | samples | mismatching | whole-actor | runtime steps | max pos err | max normal err |")
+    if ledger:
+        total = ledger["mesh_changes"]
+        print(f"tested data: {total} mesh changes; tweened before {ledger['tweened_before']} ({100.0 * ledger['tweened_before'] / total:.1f}%), now {ledger['tweened_now']} ({100.0 * ledger['tweened_now'] / total:.1f}%)")
+        print("  now by class:", ledger["tweened_now_by_class"])
+        print("  stepped by reason:", ledger["stepped_now_by_reason"])
+        print()
+    print("| Actor | mesh changes in its clips | tweened | stepped | classic lib MB | morph lib MB | tween lib MB | exact meshes KB | transition meshes KB |")
     print("| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |")
+    for key, e in rigs.items():
+        b, c = e["bytes"], e["clips"]
+        print(f"| {e['name']} | {c['mesh_changes']:,} | {c['mesh_changes_tweened']:,} | {c['mesh_changes_stepped']:,} | {mb(b['classic_library'])} | {mb(b['morph_library'])} | {mb(b['tween_library'])} | {b['exact_group_meshes'] / 1e3:.1f} | {b['transition_meshes'] / 1e3:.1f} |")
+    print()
+    for key, e in rigs.items():
+        c = e["clips"]
+        print(f"{e['name']}: tweened by class {c['tweened_by_class']}; stepped by reason {c['stepped_by_reason']}; tracks classic {c['classic_tracks']} morph {c['morph_tracks']} ({c['morph']} clips) tween {c['smooth_tracks']} ({c['smooth']} clips); transition meshes {e['transition_meshes']} with {e['transition_shapes']} shapes")
+    print()
+    print("| Actor | clips | frames | samples | mismatching | whole-actor | runtime steps | max pos err | max normal err | track structure problems (morph/tween) |")
+    print("| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |")
     for key, e in rigs.items():
         s = e.get("stepped")
         if s:
-            print(f"| {e['name']} | {s['clips']} | {s['frames']:,} | {s['samples']:,} | {s['mismatching_samples']} | {s['whole_actor_mismatching']}/{s['whole_actor_samples']} | {s['runtime_mismatching']}/{s['runtime_steps']} | {s['max_position_error']} | {s['max_normal_error_degrees']} |")
+            print(f"| {e['name']} | {s['clips']} | {s['frames']:,} | {s['samples']:,} | {s['mismatching_samples']} | {s['whole_actor_mismatching']}/{s['whole_actor_samples']} | {s['runtime_mismatching']}/{s['runtime_steps']} | {s['max_position_error']} | {s['max_normal_error_degrees']} | {s['structure'].get('morph', {}).get('problems', '-')}/{s['structure'].get('smooth', {}).get('problems', '-')} |")
     print()
     for key, e in rigs.items():
         t = e.get("tween")
         if t:
-            a, b, c, d, g = t["A_source_frame_times"], t["B_between_frames"], t["C_loop_boundary"], t["D_runtime_advance"], t["declared_by_generator"]
+            a, b, c, d = t["A_source_frame_times"], t["B_between_frames"], t["C_loop_boundary"], t["D_runtime_advance"]
             print(f"{e['name']}: A frames {a['frames']} transform-mismatch {a['channel_transform_mismatches']} draw-mismatch {a['converted_channel_draw_mismatches']} whole {a['whole_actor_draw_mismatches']}/{a['whole_actor_frames']};"
-                  f" B samples {b['samples']} tweened {b['tweened_channel_checks']} held {b['held_channel_checks']} mismatch {b['transform_mismatches']} maxerr {b['max_transform_error']:.2e};"
-                  f" mesh tween/stepped/classic {b['mesh_tween_samples']}/{b['mesh_stepped_samples']}/{b['mesh_classic_fallback_samples']} weight-mismatch {b['mesh_weight_mismatches']} vertex maxerr {b['max_vertex_error']:.2e} over {b['vertex_checks']};"
-                  f" C wrap tweened {c['wrap_tweened_channel_checks']} held {c['wrap_held_channel_checks']} mismatch {c['wrap_mismatches']};"
+                  f" B samples {b['samples']} transform tweened {b['tweened_channel_checks']} held {b['held_channel_checks']} mismatch {b['transform_mismatches']} maxerr {b['max_transform_error']:.2e};"
+                  f" mesh-state checks {b['mesh_state_checks']} mismatch {b['mesh_state_mismatches']} vertex maxerr {b['max_vertex_error']:.2e} over {b['vertex_checks']} uv mismatch {b['uv_mismatches']}/{b['uv_checks']};"
+                  f" C wrap transforms tweened {c['wrap_tweened_channel_checks']} held {c['wrap_held_channel_checks']} mismatch {c['wrap_mismatches']} mesh tweened {c['wrap_mesh_changes_tweened']} stepped {c['wrap_mesh_changes_stepped']};"
                   f" D steps {d['steps']} pos {d['position_mismatches']} frame {d['frame_index_mismatches']} wraps {d['loop_wraps_crossed']};"
-                  f" declared swaps {g['mesh_swaps']} tweened {g['mesh_swaps_tweened']} incompatible {g['mesh_swaps_stepped_incompatible_geometry']} source-conditions {g['mesh_swaps_stepped_source_conditions']} transform tweened {g['transform_intervals_tweened']} held {g['transform_changes_held']}")
+                  f" E {t['E_observed']} declaration mismatches {t['E_declaration_mismatches']}")
     print()
     for key, e in rigs.items():
         for shading, r in e["render"].items():
@@ -177,6 +197,11 @@ def main():
             tracks = {m: v["tracks"] for m, v in c["animation_advance"].items()}
             ren = c.get("renderer", {}).get("per_frame") if c.get("renderer") else None
             print(f"{e['name']} {what}: load {c['load_ms']:.0f} ms, instantiate {c['instantiate_ms']:.1f} ms, static memory {c['static_memory_bytes'] / 1e6:.1f} MB, nodes {c['nodes']}, advance us {adv} tracks {tracks} draw {ren}")
+    print()
+    for tag, entry in overrides.items():
+        print(tag, entry["summary"])
+        for who, effect in entry["effects"].items():
+            print(f"   {who}: refused {effect['refused']} uses {effect['scene_used']} bytes-unchanged {effect['user_bytes_unchanged']} material {effect['active_albedo_color']} clip weight {effect['user_clip_peak_weight']} (generated {effect['generated_clip_peak_weight']}) {effect['refusal_reasons'][:1]}")
 
 
 if __name__ == "__main__":

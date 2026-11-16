@@ -33,6 +33,8 @@ var mode := "classic"
 var clips: Array[String] = []
 var clip_index := 0
 var status: Label
+var details: Label
+var details_panel: PanelContainer
 var camera: Camera3D
 var original_button: Button
 var morph_button: Button
@@ -98,7 +100,7 @@ func _ready() -> void:
         if float(player.get_animation(name).get_meta("source_fps", 0.0)) <= 0.0: continue
         var score := -1
         if tween_library != null and tween_library.has_animation(name):
-            score = int(tween_library.get_animation(name).get_meta("tween_mesh_swaps_tweened", 0))
+            score = int(tween_library.get_animation(name).get_meta("tween_mesh_changes_tweened", 0))
         ranked.append([score, str(name)])
     ranked.sort_custom(func(a, b): return a[0] > b[0] if a[0] != b[0] else a[1] < b[1])
     for item in ranked: clips.append(item[1])
@@ -167,6 +169,19 @@ func build_stage() -> void:
     second.add_child(slow_check)
     status = Label.new()
     column.add_child(status)
+    # The counts and reasons of a tweened clip go to the bottom, clear of the actor.
+    details_panel = PanelContainer.new()
+    layer.add_child(details_panel)
+    details_panel.anchor_top = 1.0
+    details_panel.anchor_bottom = 1.0
+    details_panel.offset_left = 10
+    details_panel.offset_right = 10
+    details_panel.offset_top = -10
+    details_panel.offset_bottom = -10
+    details_panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
+    details = Label.new()
+    details.add_theme_font_size_override("font_size", 13)
+    details_panel.add_child(details)
     if not override_warning.is_empty():
         var warning := Label.new()
         warning.text = override_warning
@@ -212,10 +227,9 @@ func apply_mode(next: String) -> Dictionary:
     var before_frame := int(actor.get("frame_index"))
     var was_playing := player.is_playing()
     var target := resolve(next)
-    # An original clip has no keys for group nodes: hide them before it plays.
-    if not target.contains("/"):
-        for node in actor.get_node("Channels").find_children("*", "MeshInstance3D", true, false):
-            if node.has_meta("morph_group"): (node as MeshInstance3D).visible = false
+    # Hide what the alternates add before any clip starts; an alternate clip
+    # then shows what it uses (see Lib.reset_alternates).
+    Lib.reset_alternates(actor)
     player.play(StringName(target))
     player.seek(before_position, true, true)
     if not was_playing: player.pause()
@@ -236,6 +250,21 @@ func toggle_pause() -> void:
     else: player.play()
     pause_button.text = "Pause" if player.is_playing() else "Play"
 
+const STEPPED_WORDS := {
+    "count_differs": "different point or triangle count",
+    "material_differs": "another texture and other UVs",
+    "material_switch": "texture swap",
+    "mirrored": "mirror twin of the part (reversed winding)",
+    "empty": "one side has no mesh",
+    "same_mesh": "same mesh under two slots (nothing changes)",
+    "topology_other": "triangles differ beyond quad-diagonal flips",
+    "no_shared_triangle": "no triangle in common",
+    "transform interval not admitted (w)": "loop wrap of a state that does not loop to itself",
+    "transform interval not admitted (h)": "next frame uses another hierarchy table",
+    "transform interval not admitted (c)": "channel sits in another column of the next frame",
+    "transform interval not admitted (a)": "channel has no sample in the next frame",
+}
+
 ## What is actually playing, in words; never claims a tween that is not there.
 func describe() -> String:
     var assigned := str(player.assigned_animation)
@@ -245,13 +274,21 @@ func describe() -> String:
     if assigned.begins_with("morph/"):
         what = "MORPH targets, stepped keys: same poses and timing as the original frames"
     elif assigned.begins_with("smooth/"):
-        var tweened := int(clip.get_meta("tween_mesh_swaps_tweened", 0))
-        var swaps := int(clip.get_meta("tween_mesh_swaps", 0))
-        what = "TWEENED (opt-in): %d of %d mesh changes interpolated" % [tweened, swaps]
-        if swaps > tweened:
-            what += "\n   %d mesh changes stay stepped (incompatible geometry %d, source conditions %d)" % [swaps - tweened,
-                int(clip.get_meta("tween_mesh_swaps_stepped_incompatible_geometry", 0)), int(clip.get_meta("tween_mesh_swaps_stepped_source_conditions", 0))]
-        what += "\n   part transforms: %d intervals interpolated, %d changes held" % [int(clip.get_meta("tween_transform_intervals_tweened", 0)), int(clip.get_meta("tween_transform_changes_held", 0))]
+        var changes := int(clip.get_meta("tween_mesh_changes", 0))
+        var tweened := int(clip.get_meta("tween_mesh_changes_tweened", 0))
+        var classes: Dictionary = clip.get_meta("tween_tweened_by_class", {})
+        var stepped: Dictionary = clip.get_meta("tween_stepped_by_reason", {})
+        what = "TWEENED (opt-in): %d of %d mesh changes move their points between source frames" % [tweened, changes]
+        if int(classes.get("uv_step", 0)) + int(classes.get("flip_step", 0)) > 0:
+            what += "\n   of those, %d change UVs and %d flip quad diagonals AT the source frame (never interpolated)" % [int(classes.get("uv_step", 0)), int(classes.get("flip_step", 0))]
+        if changes > tweened:
+            var reasons: Array = stepped.keys()
+            reasons.sort_custom(func(x, y): return int(stepped[x]) > int(stepped[y]))
+            what += "\n   %d stay stepped (original frame meshes):" % (changes - tweened)
+            for reason in reasons.slice(0, 6): what += "\n      %d %s" % [int(stepped[reason]), str(STEPPED_WORDS.get(reason, reason))]
+        what += "\n   part transforms: %d intervals interpolated" % int(clip.get_meta("tween_transform_intervals_tweened", 0))
+        var held: Dictionary = clip.get_meta("tween_transform_held_by_reason", {})
+        for reason in held: what += "\n      %d held: %s" % [int(held[reason]), str(reason)]
     elif assigned.begins_with(str(USER_LIBRARY) + "/"):
         what = "USER-OWNED clip (override library)"
     if mode != "classic" and not assigned.contains("/"):
@@ -261,7 +298,11 @@ func describe() -> String:
         "" if player.is_playing() else "[paused]", assigned, what]
 
 func _process(_delta: float) -> void:
-    if status != null and player != null: status.text = describe()
+    if status == null or player == null: return
+    var lines := describe().split("\n")
+    status.text = "\n".join(lines.slice(0, 3))
+    details.text = "\n".join(lines.slice(3))
+    details_panel.visible = lines.size() > 3
 
 func _unhandled_input(event: InputEvent) -> void:
     if not (event is InputEventKey and event.pressed and not event.echo): return

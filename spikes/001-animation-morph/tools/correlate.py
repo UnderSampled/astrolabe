@@ -10,28 +10,34 @@ Inputs
     meshes are unrolled corner lists and no longer carry those indices, so the
     identity proof has to come from here.
 
-Correspondence rule
-  Texture identity plus vertex count only nominates candidates. Two frame
-  models correspond when, per source element (submesh):
-    * the same material (hence texture) is used and the point count is equal;
-    * points are identified by their original index;
-    * the triangle lists are the same multiset of oriented point triples
-      (order and rotation may differ; a reversed triple is a different triangle);
-    * every (triangle, point) corner has the same UV value.
-  That is `exact`: a Godot blend shape reproduces the frame bit for bit, because
-  blend shapes carry positions/normals only and share topology, UVs, colours and
-  material with their base.
+Texture identity plus vertex count only nominates a pair of frame meshes. A
+pair a -> b is then classified, per source element, under original point-index
+identity (see `classify_pair`):
 
-  Weaker relations are reported and never used for the parity representation:
-    uv_animated     same oriented triangles, some corner UV values differ
-    retriangulated  same points/material, some triangles differ (e.g. a flipped
-                    quad diagonal); may also have UV differences
-    mirrored        same triangles with reversed winding
-    material_switch same geometry signature, different material (texture swap)
-    unrelated       different point count or element structure
+  exact            same material, same oriented triangles (order and rotation
+                   may differ), every (triangle, point) corner has the same UV
+  uv_step          same oriented triangles; some corner UV VALUES differ
+  flip_step        every differing triangle belongs to a pair that
+                   re-triangulates the same quad along its other diagonal
+  ...and the classes that are never morphed: topology_other, mirrored,
+  material_switch, material_differs, count_differs, no_shared_triangle,
+  placement_differs, ineligible, empty.
 
-  `close` (opt-in modernization only) admits uv_animated/retriangulated frames
-  under explicit tolerances and keeps the base frame's topology and UVs.
+Two native representations follow from that:
+
+  exact groups      (stepped `morph` library) meshes that are mutually `exact`
+                    become ONE ArrayMesh with a blend shape per further frame.
+                    A blend shape carries position/normal only and shares
+                    topology, UVs, colours and material with its base, so only
+                    `exact` frames can be shapes of one mesh without change.
+  transition shapes (opt-in `smooth` library) every frame mesh a that some clip
+                    follows with a compatible b (exact, uv_step, flip_step)
+                    becomes its own ArrayMesh: a's stored surface plus a shape
+                    `to_<b>` holding b's POINT positions and normals in a's
+                    corner order. During the interval the points move; at the
+                    next source frame mesh b itself takes over, so UVs and quad
+                    diagonals change exactly when the original changes them and
+                    every source frame is the unmodified frame mesh.
 
 Output: `correlation.json` (build-side report and conversion plan).
 """
@@ -121,6 +127,16 @@ class Models:
                 break
         self.materials[material_ref] = info
         return info
+
+
+def part_size(model):
+    """Bounding-box diagonal of a frame model's points (model units)."""
+    points = model["positions"]
+    if not points:
+        return 0.0
+    low = [min(p[c] for p in points) for c in range(3)]
+    high = [max(p[c] for p in points) for c in range(3)]
+    return math.dist(low, high)
 
 
 def canonical(triangle):
@@ -275,10 +291,149 @@ def relate(base, base_model, other, other_model, models):
     else:
         result["relation"] = "unrelated"
         result["reasons"].append("no shared oriented triangle under index identity")
+    # What the pair is with the material difference set aside (report only).
+    result["geometry_relation"] = "exact" if result["relation"] == "material_switch" else result["relation"]
     if material_differs and result["relation"] not in ("material_switch", "unrelated"):
         result["reasons"].append("material differs")
-        result["relation"] = "unrelated" if result["relation"] != "exact" else "material_switch"
+        result["relation"] = "material_differs"
     return result
+
+
+def flips_only(a, b):
+    """Are all triangle differences between two same-point descriptions quad
+    diagonal flips? Two triangles of `a` that share an edge p-q (in opposite
+    directions) and whose other corners are r and s must be replaced in `b` by
+    the two triangles of the same oriented quad that share r-s instead.
+    Returns (ok, flipped quad count, leftover triangle count)."""
+    quads = 0
+    leftover = 0
+    for sa, sb in zip(a["surfaces"], b["surfaces"]):
+        set_a = collections.Counter(k for k, _ in sa["triangles"])
+        set_b = collections.Counter(k for k, _ in sb["triangles"])
+        only_a = list((set_a - set_b).elements())
+        only_b = collections.Counter((set_b - set_a).elements())
+        used = [False] * len(only_a)
+        for i, first in enumerate(only_a):
+            if used[i]:
+                continue
+            for j in range(i + 1, len(only_a)):
+                if used[j]:
+                    continue
+                second = only_a[j]
+                shared = set(first) & set(second)
+                if len(shared) != 2 or len(set(first) | set(second)) != 4:
+                    continue
+                p = q = None
+                for k in range(3):
+                    u, v = first[k], first[(k + 1) % 3]
+                    if u in shared and v in shared:
+                        p, q = u, v
+                if p is None or not any(second[k] == q and second[(k + 1) % 3] == p for k in range(3)):
+                    continue  # not one consistently oriented quad
+                r = next(x for x in first if x not in shared)
+                s = next(x for x in second if x not in shared)
+                want = [canonical([r, p, s]), canonical([s, q, r])]
+                if want[0] != want[1] and all(only_b[w] > 0 for w in want):
+                    for w in want:
+                        only_b[w] -= 1
+                    used[i] = used[j] = True
+                    quads += 1
+                    break
+        leftover += used.count(False) + sum(only_b.values())
+    return leftover == 0 and quads > 0, quads, leftover
+
+
+def uv_permutation(a_model, b_model):
+    """A point bijection induced by matching triangles on their exact corner UV
+    triples, when every triangle's UV triple is unique in its element. Used only
+    to REPORT whether a pair with no shared triangle is the same mesh with
+    another point numbering. Returns the point map or None."""
+    mapping = {}
+    if len(a_model["submeshes"]) != len(b_model["submeshes"]):
+        return None
+    for ma, mb in zip(a_model["submeshes"], b_model["submeshes"]):
+        def keyed(sub):
+            table = {}
+            for triangle, uvs in zip(sub["triangles"], sub["uv_indices"]):
+                corners = [(triangle[c], tuple(f32(x) for x in sub["texcoords"][uvs[c]])) for c in range(3)]
+                k = min(range(3), key=lambda i: (corners[i][1], corners[(i + 1) % 3][1], corners[(i + 2) % 3][1]))
+                ordered = corners[k:] + corners[:k]
+                key = tuple(c[1] for c in ordered)
+                if key in table:
+                    return None  # two triangles with the same UV triple: ambiguous
+                table[key] = [c[0] for c in ordered]
+            return table
+        ta, tb = keyed(ma), keyed(mb)
+        if ta is None or tb is None or set(ta) != set(tb):
+            return None
+        for key, points in ta.items():
+            for pa, pb in zip(points, tb[key]):
+                if mapping.setdefault(pa, pb) != pb:
+                    return None
+    if len(set(mapping.values())) != len(mapping):
+        return None
+    return mapping
+
+
+TWEEN_CLASSES = ("exact", "uv_step", "flip_step")
+
+
+def classify_pair(a, a_model, b, b_model, models, try_mirror=True):
+    """Class of the frame-mesh pair a -> b and the facts behind it."""
+    relation = relate(a, a_model, b, b_model, models)
+    kind = relation["relation"]
+    facts = {
+        "detail": "; ".join(relation["reasons"]),
+        "max_point_motion": relation.get("max_point_motion", 0.0),
+        "uv_differing_corners": relation.get("uv_differing_corners", 0),
+        "uv_max_texels": relation.get("uv_max_texels", 0.0),
+        "flipped_quads": 0,
+        # Report only: how far the points move (None when the counts differ) and
+        # the part's size, so a stepped change can say what a tween would have moved.
+        "point_motion": relation.get("max_point_motion"),
+        "part_size": part_size(a_model),
+        "geometry_relation": relation.get("geometry_relation"),
+    }
+    if kind == "exact":
+        return "exact", facts
+    if kind == "uv_animated":
+        return "uv_step", facts
+    if kind == "retriangulated":
+        ok, quads, leftover = flips_only(a, b)
+        facts["flipped_quads"] = quads
+        facts["detail"] = f"{quads} quad diagonals flipped, {leftover} other triangles differ; " + facts["detail"]
+        if not ok:
+            return "topology_other", facts
+        if not a["point_normals"]:
+            # A flipped triangle has no frame-b face normal in a's corner order.
+            facts["detail"] += "; no per-point normals"
+            return "topology_other", facts
+        return "flip_step", facts
+    if kind in ("mirrored", "material_switch", "material_differs"):
+        return kind, facts
+    same_counts = (
+        a["points"] == b["points"] and a["point_normals"] == b["point_normals"]
+        and [(s["name"], len(s["triangles"])) for s in a["surfaces"]] == [(s["name"], len(s["triangles"])) for s in b["surfaces"]]
+    )
+    if not same_counts:
+        return "count_differs", facts
+    if [s["material"] for s in a["surfaces"]] != [s["material"] for s in b["surfaces"]]:
+        return "material_differs", facts
+    if try_mirror:
+        # The left/right twin of a part: the same points and triangles with the
+        # winding reversed (possibly with a diagonal flip as well). Moving its
+        # points to the twin would fold the part through a plane; never morphed.
+        twin = dict(b_model, submeshes=[
+            dict(sub, triangles=[[t[0], t[2], t[1]] for t in sub["triangles"]], uv_indices=[[u[0], u[2], u[1]] for u in sub["uv_indices"]])
+            for sub in b_model["submeshes"]
+        ])
+        kind, _ = classify_pair(a, a_model, describe(twin), twin, models, try_mirror=False)
+        if kind in TWEEN_CLASSES:
+            facts["detail"] = f"mirror image of the same part (reversed winding; {kind} after reversing)"
+            return "mirrored", facts
+    if uv_permutation(a_model, b_model) is not None:
+        return "permuted", facts
+    return "no_shared_triangle", facts
 
 
 def corner_map(base, other, base_model, other_model):
@@ -305,11 +460,22 @@ def corner_map(base, other, base_model, other_model):
     return maps
 
 
-def tween_gates(models, clip_name, clip):
-    """Per channel, which frame intervals the ORIGINAL engine's (dormant)
-    interpolation would have admitted for the channel's transform.
+def tween_gates(models, clip_name, clip, policy="source"):
+    """Per channel, which frame intervals may tween the channel's transform.
 
-    Static reading of GAM_PlayAnim: 00436810 admits an interval only when the
+    One character per frame f for the interval f -> f+1 (the last one is the
+    wrap to frame 0): "1" admitted, otherwise the reason it is held:
+      s  the clip has a single frame
+      w  wrap of a state whose next state is not itself
+      h  the next frame uses another hierarchy table        (policy "source" only)
+      c  the next frame's same column holds another channel (policy "source" only)
+      a  the channel has no object sample in the next frame
+      k  the sample is not object kind in both frames
+      m  one of the two samples has no matrix
+    Returns None when the source clip is unavailable.
+
+    policy "source" is the ORIGINAL engine's (dormant) interpolation admission,
+    read statically from GAM_PlayAnim: 00436810 admits an interval only when the
     next frame uses the same hierarchy table, and at the last frame only when
     the state's next state is itself; 00436990 pairs the current sample with the
     next frame's sample in the SAME column and requires the same channel and
@@ -317,9 +483,14 @@ def tween_gates(models, clip_name, clip):
     current or next matrix unchanged when either sample has no matrix.
     Hierarchy tables are compared by value here (the engine compares pointers).
 
-    Returns {godot channel key: "0101..."} with one flag per frame f for the
-    interval f -> f+1 (the last flag is the wrap to frame 0), or None when the
-    source clip is unavailable.
+    policy "part" drops h and c. Those two conditions protect an interpolation
+    of LOCAL sample matrices before the hierarchy is composed. The port keys
+    each logical channel's transform already composed to the actor root, so two
+    consecutive frames of one logical channel are two poses in one space
+    whatever the hierarchy table or the column order did. It still requires the
+    same logical channel to be an object sample with a matrix in both frames
+    and keeps the self-loop rule for the wrap. It is a presentation choice of
+    the port, not something the original engine is shown to do.
     """
     animation = models.asset(clip.get("source_animation") or "")
     if animation is None or len(animation["frames"]) != clip["frames"]:
@@ -329,33 +500,98 @@ def tween_gates(models, clip_name, clip):
     count = len(frames)
     state = int(clip_name.rsplit("_", 1)[1])
     self_loop = clip.get("source_state_next", -1) == state
-    gates = {}
-    for index, frame in enumerate(frames):
-        target = index + 1
-        wrap = target == count
-        if wrap:
-            target = 0
-        nxt = frames[target]
-        admitted = count > 1 and frame["hierarchy"] == nxt["hierarchy"] and (not wrap or self_loop)
+
+    def keyed(frame):
+        out = {}
         occurrences = collections.Counter()
         for column, sample_index in enumerate(frame["samples"]):
             sample = samples[sample_index]
             channel = sample["channel"]
             if channel is None:
                 continue
-            key = str(channel + 256 * occurrences[channel])
+            out[str(channel + 256 * occurrences[channel])] = (column, sample)
             occurrences[channel] += 1
-            ok = admitted and column < len(nxt["samples"])
-            if ok:
-                other = samples[nxt["samples"][column]]
-                ok = (
-                    other["channel"] == channel
-                    and sample["kind"] == "Object" and other["kind"] == "Object"
-                    and sample["transform"] is not None and other["transform"] is not None
-                )
-            flags = gates.setdefault(key, ["0"] * count)
-            flags[index] = "1" if ok else "0"
+        return out
+
+    per_frame = [keyed(frame) for frame in frames]
+    gates = {}
+    for index, frame in enumerate(frames):
+        target = (index + 1) % count
+        wrap = index + 1 == count
+        nxt = frames[target]
+        for key, (column, sample) in per_frame[index].items():
+            if count <= 1:
+                code = "s"
+            elif wrap and not self_loop:
+                code = "w"
+            elif policy == "source" and frame["hierarchy"] != nxt["hierarchy"]:
+                code = "h"
+            else:
+                if policy == "source":
+                    other = samples[nxt["samples"][column]] if column < len(nxt["samples"]) else None
+                    if other is not None and other["channel"] != sample["channel"]:
+                        other = None
+                    missing = "c"
+                else:
+                    other = per_frame[target].get(key, (None, None))[1]
+                    missing = "a"
+                if other is None:
+                    code = missing
+                elif sample["kind"] != "Object" or other["kind"] != "Object":
+                    code = "k"
+                elif sample["transform"] is None or other["transform"] is None:
+                    code = "m"
+                else:
+                    code = "1"
+            flags = gates.setdefault(key, ["a"] * count)
+            flags[index] = code
     return {key: "".join(flags) for key, flags in gates.items()}
+
+
+def tween_parents(models, clip):
+    """Per channel, the logical channel its source sample is parented to in
+    each frame ("" at the root), keyed like tween_gates, as [value, count] runs.
+
+    The converter composes each frame's local samples through that frame's
+    hierarchy table (src/godot/animation.rs `bake`): a [child column, parent
+    column] couple whose parent sample has no logical channel is ignored. The
+    opt-in tween interpolates a channel's pose relative to this parent, as the
+    original's dormant interpolator does before the hierarchy is composed.
+    """
+    animation = models.asset(clip.get("source_animation") or "")
+    if animation is None or len(animation["frames"]) != clip["frames"]:
+        return None
+    samples = animation["samples"]
+    per_channel = {}
+    count = len(animation["frames"])
+    for index, frame in enumerate(animation["frames"]):
+        keys = []
+        occurrences = collections.Counter()
+        for sample_index in frame["samples"]:
+            channel = samples[sample_index]["channel"]
+            if channel is None:
+                keys.append(None)
+                continue
+            keys.append(str(channel + 256 * occurrences[channel]))
+            occurrences[channel] += 1
+        parents = [None] * len(keys)
+        for child, parent in frame["hierarchy"]:
+            if keys[parent] is not None:
+                parents[child] = keys[parent]
+        for column, key in enumerate(keys):
+            if key is None:
+                continue
+            per_channel.setdefault(key, [""] * count)[index] = parents[column] or ""
+    out = {}
+    for key, values in per_channel.items():
+        runs = []
+        for value in values:
+            if runs and runs[-1][0] == value:
+                runs[-1][1] += 1
+            else:
+                runs.append([value, 1])
+        out[key] = runs
+    return out
 
 
 def expand(runs):
@@ -370,10 +606,9 @@ def main():
     parser.add_argument("inventory")
     parser.add_argument("output")
     parser.add_argument("--rete", action="append", required=True, help="level=path")
-    parser.add_argument("--close-uv-texels", type=float, default=16.0, help="opt-in close mode: max UV drift in texels")
-    parser.add_argument("--close-skew", type=float, default=0.12, help="opt-in close mode: max retriangulation skew (source units)")
-    parser.add_argument("--close-min-shared", type=float, default=0.6, help="opt-in close mode: min shared-triangle ratio")
-    parser.add_argument("--drop-slot", action="append", default=[], help="family:slot excluded from groups (override-invalidation demo)")
+    parser.add_argument("--drop-slot", action="append", default=[], help="family:slot excluded from groups and transitions (override-invalidation demo)")
+    parser.add_argument("--transform-policy", choices=["source", "part"], default="source",
+                        help="which intervals may tween a channel transform (see tween_gates)")
     args = parser.parse_args()
     started = time.time()
     inventory = json.load(open(args.inventory))
@@ -390,10 +625,11 @@ def main():
         return described[mesh]
 
     totals = collections.Counter()
-    transition_relations = collections.Counter()
-    distinct_pairs = {}
+    change_classes = collections.Counter()      # every adjacent mesh change the clips play, by class
+    change_handling = collections.Counter()     # (class, tweened|stepped reason)
+    distinct_pairs = collections.Counter()      # distinct (rig, mesh a, mesh b) by class
+    gate_codes = collections.Counter()
     rigs_out = []
-    reject_examples = collections.defaultdict(list)
     for rig in inventory["rigs"]:
         # Slot -> payload is one assignment per rig (the selected configuration).
         slot_payload = {}
@@ -414,19 +650,25 @@ def main():
             visual = payload["visual"]
             return (visual["transform"], payload["payload_transform"], visual.get("layers"), visual.get("cast_shadow"))
 
-        # What the clips really show.
-        frames_shown = collections.Counter()   # (channel, slot)
-        swaps = collections.Counter()          # (channel, a, b)
-        for clip in rig["clips"].values():
+        # What the clips really show: frames per (channel, slot) and every
+        # adjacent change (channel, a, b), the loop wrap of a looping clip included.
+        frames_shown = collections.Counter()
+        changes = collections.Counter()
+        change_sites = []                        # (clip, channel, frame, a, b)
+        for clip_name, clip in rig["clips"].items():
+            looped = clip["loop"] != 0
             for channel, runs in clip["channels"].items():
                 sequence = expand(runs)
+                count = len(sequence)
                 for index, slot in enumerate(sequence):
                     if slot >= 0:
                         frames_shown[(channel, str(slot))] += 1
-                    if index + 1 < len(sequence):
-                        nxt = sequence[index + 1]
-                        if nxt != slot and slot >= 0 and nxt >= 0:
-                            swaps[(channel, str(slot), str(nxt))] += 1
+                    if index + 1 == count and not looped:
+                        continue
+                    nxt = sequence[(index + 1) % count]
+                    if nxt != slot and slot >= 0 and nxt >= 0:
+                        changes[(channel, str(slot), str(nxt))] += 1
+                        change_sites.append((clip_name, channel, index, str(slot), str(nxt)))
         used_slots = sorted({slot for (_, slot) in frames_shown if slot in slot_mesh}, key=int)
         mesh_slots = collections.OrderedDict()
         for slot in used_slots:
@@ -436,7 +678,7 @@ def main():
             if slot in slot_mesh:
                 channel_slots[channel].add(slot)
 
-        # Candidates: meshes with a source model, no sprite children, not dropped.
+        # Candidates: meshes with a source model, no sprite children, one placement.
         candidates = collections.OrderedDict()
         ineligible = {}
         for mesh, slots in mesh_slots.items():
@@ -453,126 +695,139 @@ def main():
             else:
                 candidates[mesh] = entry
 
-        def group_channels(member_meshes):
-            out = []
-            for channel in sorted(channel_slots, key=int):
-                shown = {slot_mesh[slot] for slot in channel_slots[channel]} & set(member_meshes)
-                if len(shown) >= 2:
-                    out.append(channel)
-            return out
+        # Class of every ordered mesh pair the clips play.
+        pair_class = {}
 
-        def header(kind, base, members, signature):
-            base_description, _ = candidates[base]
-            local = local_of(mesh_slots[base][0])
+        def class_of(a, b):
+            if a not in slot_mesh or b not in slot_mesh:
+                return "empty", {}
+            mesh_a, mesh_b = slot_mesh[a], slot_mesh[b]
+            if mesh_a == mesh_b:
+                return "same_mesh", {}
+            key = (mesh_a, mesh_b)
+            if key not in pair_class:
+                if mesh_a in ineligible or mesh_b in ineligible:
+                    pair_class[key] = ("ineligible", {"detail": ineligible.get(mesh_a) or ineligible.get(mesh_b)})
+                else:
+                    da, db = candidates[mesh_a], candidates[mesh_b]
+                    kind, facts = classify_pair(da[0], da[1], db[0], db[1], models)
+                    if kind in TWEEN_CLASSES and local_of(a) != local_of(b):
+                        facts = dict(facts, detail=f"would be {kind}; the two payloads place the mesh differently")
+                        kind = "placement_differs"
+                    pair_class[key] = (kind, facts)
+                distinct_pairs[pair_class[key][0]] += 1
+            return pair_class[key]
+
+        def header(kind, mesh, signature):
+            mesh_description, _ = candidates[mesh]
+            local = local_of(mesh_slots[mesh][0])
             return {
-                "id": f"{kind}_{mesh_slots[base][0]}",
+                "id": f"{kind}_{mesh_slots[mesh][0]}",
                 "kind": kind,
                 "signature": signature,
-                "base": {"mesh": base, "slots": mesh_slots[base]},
+                "base": {"mesh": mesh, "slots": mesh_slots[mesh]},
                 "visual_transform": local[0],
                 "payload_transform": local[1],
                 "layers": local[2],
                 "cast_shadow": local[3],
-                "points": base_description["points"],
+                "points": mesh_description["points"],
                 "surfaces": [
                     {"name": s["name"], "material": s["material"], "vertices": s["vertex_count"]}
-                    for s in base_description["surfaces"]
+                    for s in mesh_description["surfaces"]
                 ],
                 "shapes": [],
-                "excluded": [],
-                "channels": group_channels(members),
+                "channels": [],
             }
 
-        groups = []
         # Exact groups: an equivalence relation, so a signature partitions them.
+        groups = []
         exact_classes = collections.OrderedDict()
         for mesh, (mesh_description, _) in candidates.items():
             key = (exact_signature(mesh_description), local_of(mesh_slots[mesh][0]))
             exact_classes.setdefault(key, []).append(mesh)
-        exact_of = {}
         for (signature, _), members in exact_classes.items():
             if len(members) < 2:
                 continue
-            group = header("exact", members[0], members, signature)
+            group = header("exact", members[0], signature)
+            for channel in sorted(channel_slots, key=int):
+                if len({slot_mesh[slot] for slot in channel_slots[channel]} & set(members)) >= 2:
+                    group["channels"].append(channel)
             if not group["channels"]:
                 continue
             base_description, base_model = candidates[members[0]]
             for mesh in members[1:]:
                 other_description, other_model = candidates[mesh]
-                relation = relate(base_description, base_model, other_description, other_model, models)
-                assert relation["relation"] == "exact", relation
+                kind, facts = classify_pair(base_description, base_model, other_description, other_model, models)
+                assert kind == "exact", (kind, facts)
                 group["shapes"].append({
                     "name": f"slot_{mesh_slots[mesh][0]}",
                     "mesh": mesh,
                     "slots": mesh_slots[mesh],
-                    "relation": "exact",
-                    "max_point_motion": relation["max_point_motion"],
+                    "class": "exact",
+                    "max_point_motion": facts["max_point_motion"],
                     "corner_map": corner_map(base_description, other_description, base_model, other_model),
                 })
-            for mesh in members:
-                exact_of[mesh] = group["id"]
             groups.append(group)
-        # Close groups (opt-in only): same structure, relation to the base within tolerance.
-        structure_classes = collections.OrderedDict()
-        for mesh, (mesh_description, _) in candidates.items():
-            key = (structure_key(mesh_description), local_of(mesh_slots[mesh][0]))
-            structure_classes.setdefault(key, []).append(mesh)
-        close_of = {}
-        for (structure, _), members in structure_classes.items():
-            if len(members) < 2:
-                continue
-            base = members[0]
-            base_description, base_model = candidates[base]
-            signature = hashlib.sha256(repr(structure).encode()).hexdigest()[:20]
-            group = header("close", base, members, signature)
-            accepted = [base]
-            for mesh in members[1:]:
-                other_description, other_model = candidates[mesh]
-                relation = relate(base_description, base_model, other_description, other_model, models)
-                reason = None
-                if relation["relation"] not in ("exact", "uv_animated", "retriangulated"):
-                    reason = relation["relation"] + ": " + "; ".join(relation["reasons"])
-                elif relation["uv_max_texels"] > args.close_uv_texels:
-                    reason = f"UV drift {relation['uv_max_texels']:.1f} texels > {args.close_uv_texels}"
-                elif relation["retriangulation_skew"] > args.close_skew:
-                    reason = f"retriangulation skew {relation['retriangulation_skew']:.4f} > {args.close_skew}"
-                elif relation["shared_triangles"] < args.close_min_shared * relation["triangles"]:
-                    reason = f"shared triangles {relation['shared_triangles']}/{relation['triangles']} < {args.close_min_shared}"
-                mapping = None if reason else corner_map(base_description, other_description, base_model, other_model)
-                if reason is None and mapping is None:
-                    reason = "a base point has no corner in the frame's element"
-                if reason:
-                    group["excluded"].append({"mesh": mesh, "slots": mesh_slots[mesh], "reason": reason})
-                    continue
-                accepted.append(mesh)
-                group["shapes"].append({
-                    "name": f"slot_{mesh_slots[mesh][0]}",
-                    "mesh": mesh,
-                    "slots": mesh_slots[mesh],
-                    "relation": relation["relation"],
-                    "max_point_motion": relation["max_point_motion"],
-                    "uv_max_delta": relation["uv_max_delta"],
-                    "uv_max_texels": relation["uv_max_texels"],
-                    "uv_differing_corners": relation["uv_differing_corners"],
-                    "shared_triangles": relation["shared_triangles"],
-                    "triangles": relation["triangles"],
-                    "retriangulation_skew": relation["retriangulation_skew"],
-                    "corner_map": mapping,
-                })
-            group["channels"] = group_channels(accepted)
-            if not group["shapes"] or not group["channels"]:
-                continue
-            # A close group that is exactly one exact group needs no second mesh.
-            same = {exact_of.get(mesh) for mesh in accepted}
-            if len(same) == 1 and None not in same and all(shape["relation"] == "exact" for shape in group["shapes"]):
-                exact_group = next(g for g in groups if g["id"] == next(iter(same)))
-                if [exact_group["base"]["mesh"]] + [s["mesh"] for s in exact_group["shapes"]] == accepted:
-                    group["same_as"] = exact_group["id"]
-            for mesh in accepted:
-                close_of[mesh] = group["id"]
-            groups.append(group)
+        exact_of = {}
+        for group in groups:
+            for channel in group["channels"]:
+                for slot in group["base"]["slots"] + [slot for shape in group["shapes"] for slot in shape["slots"]]:
+                    exact_of[(channel, slot)] = group["id"]
 
-        # Swap accounting: why each frame-to-frame mesh change is or is not a morph.
+        # Transition shapes: one tween mesh per SOURCE frame mesh, with a shape
+        # for every compatible frame mesh that follows it somewhere.
+        gates = {}
+        parents = {}
+        for clip_name, clip in rig["clips"].items():
+            clip_gates = tween_gates(models, clip_name, clip, args.transform_policy)
+            if clip_gates is None:
+                totals["clips_without_source_animation"] += 1
+                continue
+            gates[clip_name] = clip_gates
+            parents[clip_name] = tween_parents(models, clip)
+            for flags in clip_gates.values():
+                gate_codes.update(flags)
+        sources = collections.OrderedDict()      # mesh a -> {mesh b: shape}, channels
+        tween_pairs = {}
+        for clip_name, channel, frame, a, b in change_sites:
+            kind, facts = class_of(a, b)
+            flags = gates.get(clip_name, {}).get(channel)
+            admitted = flags is not None and frame < len(flags) and flags[frame] == "1"
+            change_classes[kind] += 1
+            if kind in TWEEN_CLASSES:
+                change_handling[(kind, "tweened" if admitted else "stepped: transform not admitted")] += 1
+            else:
+                change_handling[(kind, "stepped: " + kind)] += 1
+            if kind not in TWEEN_CLASSES:
+                continue
+            tween_pairs[f"{a}>{b}"] = kind
+            if not admitted:
+                continue
+            mesh_a, mesh_b = slot_mesh[a], slot_mesh[b]
+            source = sources.setdefault(mesh_a, {"targets": collections.OrderedDict(), "channels": set()})
+            source["channels"].add(channel)
+            if mesh_b not in source["targets"]:
+                da, db = candidates[mesh_a], candidates[mesh_b]
+                source["targets"][mesh_b] = {
+                    "name": f"to_{mesh_slots[mesh_b][0]}",
+                    "mesh": mesh_b,
+                    "slots": mesh_slots[mesh_b],
+                    "class": kind,
+                    "max_point_motion": facts["max_point_motion"],
+                    "uv_differing_corners": facts["uv_differing_corners"],
+                    "uv_max_texels": facts["uv_max_texels"],
+                    "flipped_quads": facts["flipped_quads"],
+                    "corner_map": corner_map(da[0], db[0], da[1], db[1]),
+                }
+                assert source["targets"][mesh_b]["corner_map"] is not None, (mesh_a, mesh_b)
+        transitions = []
+        for mesh_a in sorted(sources, key=lambda mesh: int(mesh_slots[mesh][0])):
+            source = sources[mesh_a]
+            entry = header("tween", mesh_a, exact_signature(candidates[mesh_a][0]))
+            entry["channels"] = sorted(source["channels"], key=int)
+            entry["shapes"] = sorted(source["targets"].values(), key=lambda shape: int(shape["slots"][0]))
+            transitions.append(entry)
+
         channels_out = {}
         for channel in sorted(rig["channels"], key=int):
             totals["channels"] += 1
@@ -581,111 +836,57 @@ def main():
                 totals["channels_single_mesh"] += 1
                 continue
             totals["channels_multi_mesh"] += 1
-            rejects = []
-            for (c, a, b), count in swaps.items():
-                if c != channel:
-                    continue
-                if a not in slot_mesh or b not in slot_mesh:
-                    transition_relations["to/from sprite-only or empty slot"] += count
-                    continue
-                mesh_a, mesh_b = slot_mesh[a], slot_mesh[b]
-                if mesh_a == mesh_b:
-                    transition_relations["same mesh (slot alias)"] += count
-                    continue
-                pair = tuple(sorted((mesh_a, mesh_b)))
-                if pair not in distinct_pairs:
-                    if pair[0] in ineligible or pair[1] in ineligible:
-                        reason = ineligible.get(pair[0]) or ineligible.get(pair[1])
-                        relation = {"relation": "ineligible", "reasons": [reason]}
-                    else:
-                        da, db = candidates[pair[0]], candidates[pair[1]]
-                        relation = relate(da[0], da[1], db[0], db[1], models)
-                        if relation["relation"] == "exact" and local_of(mesh_slots[pair[0]][0]) != local_of(mesh_slots[pair[1]][0]):
-                            relation = dict(relation, relation="unrelated", reasons=["local placement differs"])
-                    distinct_pairs[pair] = relation
-                relation = distinct_pairs[pair]
-                transition_relations[relation["relation"]] += count
-                if relation["relation"] != "exact":
-                    rejects.append({"from": a, "to": b, "frames": count, **relation})
-                    if len(reject_examples[relation["relation"]]) < 6:
-                        reject_examples[relation["relation"]].append({
-                            "rig": rig["key"], "family": rig["family"], "channel": channel,
-                            "from_mesh": mesh_a, "to_mesh": mesh_b, **relation,
-                        })
-            exact_groups = [g for g in groups if g["kind"] == "exact" and channel in g["channels"]]
-            close_groups = [g for g in groups if g["kind"] == "close" and channel in g["channels"]]
-
-            def covered(selected):
-                meshes = set()
-                for g in selected:
-                    meshes.add(g["base"]["mesh"])
-                    meshes.update(s["mesh"] for s in g["shapes"])
-                return sum(frames_shown[(channel, slot)] for slot in channel_slots[channel] if slot_mesh[slot] in meshes)
-
             shown = sum(frames_shown[(channel, slot)] for slot in channel_slots[channel])
-            totals["multi_mesh_frames"] += shown
-            totals["multi_mesh_frames_exact_morph"] += covered(exact_groups)
-            totals["multi_mesh_frames_close_morph"] += covered(close_groups)
-            if exact_groups:
-                totals["channels_with_exact_group"] += 1
-            if close_groups:
-                totals["channels_with_close_group"] += 1
-            channels_out[channel] = {
-                "frames_shown": shown,
-                "frames_exact_morph": covered(exact_groups),
-                "frames_close_morph": covered(close_groups),
-                "exact_groups": [g["id"] for g in exact_groups],
-                "close_groups": [g["id"] for g in close_groups],
-                "rejected_swaps": rejects,
-            }
+            exact = sum(frames_shown[(channel, slot)] for slot in channel_slots[channel] if (channel, slot) in exact_of)
+            totals["multi_mesh_frame_samples"] += shown
+            totals["multi_mesh_frame_samples_in_exact_groups"] += exact
+            channels_out[channel] = {"frame_samples": shown, "frame_samples_in_exact_groups": exact}
         totals["rigs"] += 1
-        if any(g["kind"] == "exact" for g in groups):
-            totals["rigs_with_exact_group"] += 1
-        if any(g["kind"] == "close" for g in groups):
-            totals["rigs_with_close_group"] += 1
-        gates = {}
-        gate_totals = collections.Counter()
+        totals["meshes_shown_by_multi_mesh_channels"] += len({slot_mesh[slot] for channel in channels_out for slot in channel_slots[channel]})
+        totals["meshes_in_exact_groups"] += sum(1 + len(group["shapes"]) for group in groups)
+        totals["tween_source_meshes"] += len(transitions)
         if groups:
-            for clip_name, clip in rig["clips"].items():
-                clip_gates = tween_gates(models, clip_name, clip)
-                if clip_gates is None:
-                    gate_totals["clips_without_source"] += 1
-                    continue
-                gates[clip_name] = clip_gates
-                for flags in clip_gates.values():
-                    gate_totals["intervals"] += len(flags)
-                    gate_totals["admitted"] += flags.count("1")
+            totals["rigs_with_exact_group"] += 1
+        if transitions:
+            totals["rigs_with_transition_shapes"] += 1
         rigs_out.append({
             "key": rig["key"],
             "level": rig["level"],
             "family": rig["family"],
             "library": rig["library"],
             "actors": rig["actors"],
-            "tween_gates": gates,
-            "tween_gate_totals": dict(gate_totals),
             "slots": {slot: {"mesh": slot_mesh[slot], "payload": slot_payload[slot]} for slot in used_slots},
             "ineligible": {mesh: reason for mesh, reason in ineligible.items()},
             "groups": groups,
+            "transitions": transitions,
+            "tween_pairs": tween_pairs,
+            "pair_classes": {f"{a}>{b}": class_of(a, b)[0] for (_, a, b) in changes},
+            "pair_details": {f"{a}>{b}": class_of(a, b)[1].get("detail", "") for (_, a, b) in changes},
+            "pair_motion": {f"{a}>{b}": [class_of(a, b)[1].get(key) for key in ("point_motion", "part_size", "geometry_relation")] for (_, a, b) in changes},
+            "tween_gates": gates if groups or transitions else {},
+            "tween_parents": parents if groups or transitions else {},
             "channels": channels_out,
             "slots_without_mesh_surface": no_surface,
         })
-    pair_relations = collections.Counter(r["relation"] for r in distinct_pairs.values())
+    total_changes = sum(change_classes.values())
     report = {
         "tool": "spikes/001-animation-morph/tools/correlate.py",
-        "rule": "original point index identity + oriented triangle multiset + per-corner UV equality + material identity",
-        "close_tolerances": {
-            "uv_texels": args.close_uv_texels, "skew": args.close_skew, "min_shared": args.close_min_shared,
-        },
+        "rule": "original point index identity; exact = oriented triangle multiset + per-corner UV equality + material identity; "
+                "transition shapes also admit corner-UV changes and pure quad-diagonal flips, which step at the source frame",
+        "transform_policy": args.transform_policy,
         "dropped": sorted(dropped),
         "totals": dict(totals),
-        "adjacent_swap_frames_by_relation": dict(transition_relations),
-        "distinct_swapped_mesh_pairs_by_relation": dict(pair_relations),
-        "reject_examples": reject_examples,
+        "mesh_changes": total_changes,
+        "mesh_changes_by_class": dict(change_classes),
+        "mesh_changes_by_class_and_handling": {f"{kind}|{how}": count for (kind, how), count in sorted(change_handling.items())},
+        "mesh_changes_tweened": sum(count for (kind, how), count in change_handling.items() if how == "tweened"),
+        "distinct_mesh_pairs_by_class": dict(distinct_pairs),
+        "transform_gate_codes": dict(gate_codes),
         "rigs": rigs_out,
         "seconds": round(time.time() - started, 2),
     }
     json.dump(report, open(args.output, "w"))
-    summary = {k: report[k] for k in ("totals", "adjacent_swap_frames_by_relation", "distinct_swapped_mesh_pairs_by_relation", "seconds")}
+    summary = {k: report[k] for k in ("totals", "mesh_changes", "mesh_changes_tweened", "mesh_changes_by_class", "mesh_changes_by_class_and_handling", "distinct_mesh_pairs_by_class", "transform_gate_codes", "seconds")}
     print(json.dumps(summary, indent=1))
 
 

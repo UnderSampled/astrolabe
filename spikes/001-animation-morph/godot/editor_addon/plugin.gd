@@ -5,8 +5,9 @@ extends EditorPlugin
 ##
 ##   1. Scene > New Inherited Scene of a GENERATED alternate actor scene.
 ##   2. A user material on a morph group node (surface override).
-##   3. A user AnimationLibrary "user" holding an edited copy of one tweened
-##      clip (one blend-shape key exaggerated), added to the AnimationPlayer.
+##   3. A user AnimationLibrary "user" holding an edited copy of one generated
+##      clip (the keys of one blend-shape track exaggerated), added to the
+##      AnimationPlayer. The job names the source library ("smooth" or "morph").
 ##   4. Save Scene As into the user-owned res://overrides/ folder.
 ##
 ## The job comes from res://report/edit-job.json; the result is written to
@@ -60,34 +61,42 @@ func run(job: Dictionary) -> Dictionary:
     material = load(material_path)
     node.set_surface_override_material(0, material)
     result.steps.append("surface override material %s on %s" % [material_path, job.group_node])
-    # 3. User library with an edited copy of one tweened clip.
+    # 3. User library with an edited copy of one generated clip.
     var player := root.get_node("AnimationPlayer") as AnimationPlayer
-    var source := player.get_animation(StringName("smooth/" + str(job.clip)))
+    var source_library := str(job.get("library", "smooth"))
+    var source := player.get_animation(StringName("%s/%s" % [source_library, str(job.clip)]))
     if source == null:
-        result["error"] = "tweened clip %s not found" % job.clip
+        result["error"] = "generated clip %s/%s not found" % [source_library, job.clip]
         return result
     var clip := source.duplicate(false) as Animation
     var edited := 0
+    var edited_track := ""
     for track in clip.get_track_count():
         if clip.track_get_type(track) != Animation.TYPE_BLEND_SHAPE: continue
-        if str(clip.track_get_path(track)) != str(job.blend_track): continue
+        var path := str(clip.track_get_path(track))
+        # "auto": the first blend-shape track of the group node that has a positive key.
+        if str(job.blend_track) == "auto":
+            if not edited_track.is_empty() or not path.begins_with(str(job.group_node) + ":"): continue
+        elif path != str(job.blend_track): continue
         for key in clip.track_get_key_count(track):
             if float(clip.track_get_key_value(track, key)) > 0.0:
                 clip.track_set_key_value(track, key, float(job.exaggerate))
                 edited += 1
-    clip.set_meta("user_edit", "keys of %s set to %s" % [job.blend_track, str(job.exaggerate)])
+        if edited > 0: edited_track = path
+    clip.set_meta("user_edit", "keys of %s set to %s" % [edited_track, str(job.exaggerate)])
     var library := AnimationLibrary.new()
     library.add_animation(StringName(job.clip), clip)
     var library_path := folder + "/user.animations.tres"
     ResourceSaver.save(library, library_path)
     library = load(library_path)
     player.add_animation_library(&"user", library)
-    result.steps.append("user library %s with %d edited keys on %s" % [library_path, edited, job.blend_track])
+    result.steps.append("user library %s from %s/%s with %d edited keys on %s" % [library_path, source_library, job.clip, edited, edited_track])
     # 4. Save Scene As, user-owned.
     EditorInterface.mark_scene_as_unsaved()
     EditorInterface.save_scene_as(job.save_as)
     result.steps.append("saved scene as %s" % job.save_as)
     result["edited_keys"] = edited
+    result["edited_track"] = edited_track
     result["files"] = [job.save_as, material_path, library_path]
     result["ok"] = FileAccess.file_exists(job.save_as) and edited > 0
     return result

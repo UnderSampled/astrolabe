@@ -78,9 +78,14 @@ func run() -> int:
 
     # 1. Structure: an alternate clip keeps every classic track it does not replace.
     report["structure"] = {}
+    # The tweened library also re-keys `active_part` on the channels that show
+    # transition meshes; the stepped one only on the exact-group channels.
+    var tween_channels := channels.duplicate()
+    for transition in rig.get("transitions", []):
+        for channel in transition.channels: tween_channels[channel] = true
     for mode in ["morph", "smooth"]:
         if not player_b.has_animation_library(StringName(mode)): continue
-        report.structure[mode] = structure_check(classic_library, player_b.get_animation_library(StringName(mode)), channels, mode)
+        report.structure[mode] = structure_check(classic_library, player_b.get_animation_library(StringName(mode)), tween_channels if mode == "smooth" else channels, mode)
 
     # 2. Morph (stepped) parity on the converted channels: all clips, all frames,
     #    at the frame time, mid-frame and just before the next frame.
@@ -97,6 +102,7 @@ func run() -> int:
         var fps := float(animation.get_meta("source_fps", 0.0))
         var frames := int(animation.get_meta("source_frames", 1))
         var times := Lib.frame_times(frames, fps)
+        Lib.reset_alternates(alternate)
         player_a.play(name)
         player_b.play(StringName("morph/" + name))
         for frame in frames:
@@ -132,6 +138,7 @@ func run() -> int:
         var fps := float(animation.get_meta("source_fps", 0.0))
         var frames := int(animation.get_meta("source_frames", 1))
         var times := Lib.frame_times(frames, fps)
+        Lib.reset_alternates(alternate)
         player_a.play(name)
         player_b.play(StringName("morph/" + name))
         full.clips.append({"clip": str(name), "frames": frames, "fps": fps, "covered_channel_frames": item[0]})

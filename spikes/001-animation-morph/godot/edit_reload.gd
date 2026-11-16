@@ -5,7 +5,9 @@ extends SceneTree
 ##   --write   loads a generated morph ArrayMesh and a generated tweened clip,
 ##             edits user-owned duplicates (move one blend-shape vertex, rename
 ##             the shape; change one key and add one) and saves them as text
-##             resources under res://overrides/animation-morph/edit-test/.
+##             resources under res://report/edit-reload/ (this test's own
+##             folder: it rewrites them on every run, so they are kept out of
+##             the user-owned res://overrides/ tree).
 ##   --read    (another process) loads the saved files and compares them with
 ##             the expectation the first process wrote; also checks that the
 ##             generator-owned source files still match the manifest.
@@ -14,7 +16,7 @@ extends SceneTree
 ## independently owned duplicate, which then no longer follows regeneration.
 
 const Lib := preload("res://spike/morph_lib.gd")
-const FOLDER := "res://overrides/animation-morph/edit-test"
+const FOLDER := "res://report/edit-reload"
 const MESH := Lib.OUT_ROOT + "/levels/brigand/characters/py__9be4a22f/06ed3fde26b1/meshes/exact_1.mesh.tres"
 const LIBRARY := Lib.OUT_ROOT + "/levels/brigand/characters/py__9be4a22f/06ed3fde26b1/smooth.animations.res"
 const EXPECT := "res://report/edit-reload-expected.json"

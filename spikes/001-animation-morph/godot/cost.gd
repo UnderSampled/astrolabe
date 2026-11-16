@@ -5,6 +5,8 @@ extends SceneTree
 ##   --what alternate   the generated inherited scene: classic content plus the
 ##                      group nodes and both alternate libraries (the runtime
 ##                      toggle keeps everything loaded)
+##   --what skinned     the merged skinned scene (skin.gd): skeleton, two merged
+##                      meshes and its two libraries, without gameplay nodes
 ##
 ## Reports load and instantiate time, static memory and object counts, the CPU
 ## time of one AnimationPlayer advance per presentation mode and, when run with
@@ -29,6 +31,9 @@ func run() -> int:
         if candidate.key == key: rig = candidate
     var directory := Lib.OUT_ROOT + "/" + str(rig.library).trim_prefix("res://generated/hype/").get_base_dir()
     var path: String = rig.actors[0] if what == "classic" else "%s/actors/%s" % [directory, str(rig.actors[0]).get_file()]
+    if what == "skinned":
+        for entry in Lib.read_json("res://report/skin.json").rigs:
+            if entry.rig == key: path = entry.scene
     var report := {"rig": key, "family": rig.family, "what": what, "scene": path, "display": DisplayServer.get_name()}
     var memory_before := Performance.get_monitor(Performance.MEMORY_STATIC)
     var objects_before := Performance.get_monitor(Performance.OBJECT_COUNT)
@@ -61,7 +66,7 @@ func run() -> int:
     var tween_library := load(directory + "/smooth.animations.res") as AnimationLibrary if what == "alternate" else null
     var reference := tween_library if tween_library != null else ResourceLoader.load(directory + "/smooth.animations.res", "", ResourceLoader.CACHE_MODE_IGNORE) as AnimationLibrary
     for name in reference.get_animation_list():
-        var score := int(reference.get_animation(name).get_meta("tween_mesh_swaps_tweened", 0))
+        var score := int(reference.get_animation(name).get_meta("tween_mesh_changes_tweened", 0))
         if score > best and float(reference.get_animation(name).get_meta("source_fps", 0.0)) > 0.0:
             best = score
             clip = str(name)
@@ -70,8 +75,10 @@ func run() -> int:
     if what == "alternate":
         for mode in ["morph", "smooth"]:
             if player.has_animation(StringName("%s/%s" % [mode, clip])): modes[mode] = "%s/%s" % [mode, clip]
+    if what == "skinned": modes = {"skinned": "skinned/" + clip, "merged": "skinned_smooth/" + clip}
     var timings := {}
     for mode in modes:
+        if actor.has_node("Channels"): Lib.reset_alternates(actor)
         player.play(StringName(modes[mode]))
         player.seek(0.0, true, true)
         for warm in 200: player.advance(1.0 / 60.0)
@@ -92,14 +99,12 @@ func run() -> int:
         camera.make_current()
         var drawn := {}
         for mode in modes:
-            player.play(StringName(modes[mode]))
             var length := player.get_animation(StringName(modes[mode])).length
             var samples := []
+            if actor.has_node("Channels"): Lib.reset_alternates(actor)
+            player.play(StringName(modes[mode]))
             for step in 8:
                 player.seek(length * float(step) / 8.0, true, true)
-                if mode == "classic":
-                    for node in actor.get_node("Channels").find_children("*", "MeshInstance3D", true, false):
-                        if node.has_meta("morph_group"): (node as MeshInstance3D).visible = false
                 await process_frame
                 await RenderingServer.frame_post_draw
                 samples.append([

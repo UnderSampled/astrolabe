@@ -115,6 +115,15 @@ static func presentation_actor(scene: PackedScene) -> Node3D:
             child.free()
     return actor
 
+## Hide every node the alternates add, before a clip from any library starts.
+## A classic clip has no keys for them, and an older user-owned clip may not
+## key nodes that a later generation added; each alternate clip then shows what
+## it uses. This is the whole presentation-switch seam besides choosing the clip.
+static func reset_alternates(actor: Node3D) -> void:
+    for node in actor.get_node("Channels").find_children("*", "Node3D", true, false):
+        if node.has_meta("morph_group"): (node as Node3D).visible = false
+        elif node.has_meta("tween_parts"): node.set("shown", &"")
+
 ## What one MeshInstance3D draws right now, as plain arrays per surface.
 ## Blend shapes are evaluated on the CPU with the mesh's own blend mode:
 ## normalized `base * (1 - sum w) + sum w * shape`, relative `base + sum w * shape`.
@@ -205,6 +214,35 @@ static func drawn_instances(actor: Node3D, only_channels: Dictionary = {}) -> Ar
             "surfaces": drawn_surfaces(instance),
         })
     return out
+
+## The rotation factor of the polar decomposition (basis = rotation * symmetric
+## stretch), by Higham's iteration; a mirrored basis is factored with its sign.
+static func polar_rotation(basis: Basis) -> Basis:
+    var sign := -1.0 if basis.determinant() < 0.0 else 1.0
+    var rotation := Basis(basis.x * sign, basis.y * sign, basis.z * sign)
+    for iteration in 40:
+        var inverse := rotation.inverse().transposed()
+        var next := Basis((rotation.x + inverse.x) * 0.5, (rotation.y + inverse.y) * 0.5, (rotation.z + inverse.z) * 0.5)
+        var change := (next.x - rotation.x).length() + (next.y - rotation.y).length() + (next.z - rotation.z).length()
+        rotation = next
+        if change < 0.0000001: break
+    return rotation.orthonormalized()
+
+## Actor-space bounds of the vertices the channels draw right now (blend
+## shapes evaluated), so they move exactly as the drawing does.
+static func drawn_bounds(actor: Node3D, only: Dictionary) -> AABB:
+    var box := AABB()
+    var any := false
+    for drawn in drawn_instances(actor, only):
+        var transform: Transform3D = drawn.transform
+        for surface in drawn.surfaces:
+            for point in (surface.positions as PackedVector3Array):
+                var world := transform * point
+                if not any:
+                    box = AABB(world, Vector3.ZERO)
+                    any = true
+                else: box = box.expand(world)
+    return box
 
 static func channel_of(actor: Node3D, node: Node) -> String:
     var path := str(actor.get_node("Channels").get_path_to(node))

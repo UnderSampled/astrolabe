@@ -86,7 +86,7 @@ func describe(path: String) -> Dictionary:
                 var subname := str(track_path).trim_prefix(node_path + ":")
                 if clip.track_get_type(track) == Animation.TYPE_BLEND_SHAPE:
                     entry.track_uses.append({"clip": str(clip_name), "node": node_path, "blend_shape": subname})
-                elif node_path.contains("/exact_") or node_path.contains("/close_"):
+                elif node_path.contains("/exact_") or node_path.contains("/Tween"):
                     entry.track_uses.append({"clip": str(clip_name), "node": node_path, "property": subname})
     return entry
 
