@@ -51,6 +51,33 @@ static func fixture_item() -> Resource:
         value.lines.append(line)
     return value
 
+## Seconds to open, reveal both lines, and close one fixture title when the
+## presenter is driven at `rate` frames per second (`per_draw`: calling the
+## per-draw source rule every frame, the old behavior).
+func measure_rate(title: Control, value: Resource, rate: float, per_draw: bool) -> Array:
+    title.cancel()
+    title.run(value, 1)
+    var step := 1.0 / rate
+    var drive := func():
+        if per_draw: title._source_draw(step)
+        else: title._process(step)
+    var t := 0.0
+    while not title.source_text.visible and t < 5.0:
+        drive.call()
+        t += step
+    var opened := t
+    var labels: Array[Node] = title.source_text.get_children()
+    while not (labels[0].visible_characters == -1 and labels[1].visible_characters == -1) and t < 30.0:
+        drive.call()
+        t += step
+    var revealed := t - opened
+    title.end()
+    var closing := 0.0
+    while not title.is_over() and closing < 5.0:
+        drive.call()
+        closing += step
+    return [snappedf(opened, 0.0001), snappedf(revealed, 0.0001), snappedf(closing, 0.0001)]
+
 func check() -> void:
     # Native save/reopen includes the Translation, FontFile and texture inputs.
     var value: Resource = fixture_item()
@@ -88,25 +115,25 @@ func check() -> void:
     if not require(title.item == value, "select ignored while opening"): return
     var origin: Vector2 = value.presentation.text_origin(title.position, 4)
     if not require(title.source_text.get_child(0).position.is_equal_approx(origin + Vector2(value.presentation.span_origin("Place [literal]", 0.0), 0.0)), "native source span position"): return
-    title._process(0.010)
+    title._source_draw(0.010)
     if not require(title.panel.modulate.a == 0.0, "strict >10ms open threshold"): return
-    title._process(0.001)
+    title._source_draw(0.001)
     if not require(is_equal_approx(title.panel.modulate.a, 0.1), "first alpha step"): return
-    title._process(1.0)
+    title._source_draw(1.0)
     if not require(is_equal_approx(title.panel.modulate.a, 0.2), "one alpha step per slow draw"): return
-    for index in range(12): title._process(0.011)
+    for index in range(12): title._source_draw(0.011)
     if not require(title.source_text.visible and not title.is_over(), "text after frame opens; untimed title held"): return
     if not require(screen.dialogue.item == null and not screen.completion_pending, "title component leaves gameplay callback owner idle"): return
     var labels: Array[Node] = title.source_text.get_children()
     if not require(labels[0].visible_characters > 0 and labels[0].visible_characters < labels[0].text.length() and labels[1].visible_characters == 0, "first line prefix precedes second line"): return
     if not require(is_equal_approx(labels[1].position.y - labels[0].position.y, value.presentation.line_spacing()), "source line spacing"): return
     # The cue's 200/3000ms waits belong to compiled AI, never this component.
-    title._process(4.0)
+    title._source_draw(4.0)
     if not require(title.item == value, "no invented 3-second UI timer"): return
     var prefix: int = labels[0].visible_characters
-    title._process(0.0)
+    title._source_draw(0.0)
     if not require(labels[0].visible_characters <= prefix + 1, "no reveal catchup after slow draw"): return
-    for index in range(40): title._process(0.003)
+    for index in range(40): title._source_draw(0.003)
     if not require(labels[0].visible_characters == -1 and labels[1].visible_characters == -1, "source sequential reveal completes untimed page"): return
     for argument in OS.get_cmdline_user_args():
         if argument.begins_with("--capture="):
@@ -116,13 +143,27 @@ func check() -> void:
             if not require(capture.save_png(argument.trim_prefix("--capture=")) == OK, "save owned UI capture"): return
     title.end()
     if not require(title.item == null and not title.source_text.visible and title.panel.modulate.a == 1.0, "text clears before close; panel starts opaque"): return
-    title._process(0.0)
+    title._source_draw(0.0)
     if not require(is_equal_approx(title.panel.modulate.a, 0.9) and not title.is_over(), "close decrements once per draw without timer gate"): return
-    for index in range(12): title._process(0.0)
+    for index in range(12): title._source_draw(0.0)
     if not require(title.is_over() and not title.visible, "close completes"): return
+    # Display rate: the source rules above step once per source draw, and the
+    # presenter takes at most one source draw per 1/60 s of elapsed time, so
+    # opening, reveal and close take the same seconds at 60, 120 and 240 Hz.
+    # (Calling the per-draw rule once per 240 Hz frame instead closes 4x
+    # faster: the defect this guards against.)
+    var timings := {}
+    for rate in [60, 120, 240]:
+        timings[rate] = measure_rate(title, value, float(rate), false)
+    var per_draw_240: Array = measure_rate(title, value, 240.0, true)
+    print("LOCATION_TITLE_RATES ", JSON.stringify({"seconds_open_reveal_close": timings, "per_draw_rule_every_240hz_frame": per_draw_240}))
+    for rate in [120, 240]:
+        for k in 3:
+            if not require(absf(float(timings[rate][k]) - float(timings[60][k])) <= 1.0 / 60.0 + 0.000001, "title timing at %d Hz matches 60 Hz (%s vs %s)" % [rate, str(timings[rate]), str(timings[60])]): return
+    if not require(float(per_draw_240[2]) < 0.5 * float(timings[60][2]), "red check: per-frame rule at 240 Hz closes faster"): return
     # Restart during opening/closing and cancellation must not retain text.
     if not require(title.run(value, 1), "repeat entry"): return
-    title._process(0.011)
+    title._source_draw(0.011)
     title.cancel()
     if not require(title.item == null and not title.visible and title.source_text.get_child_count() == 0, "map-change cancellation"): return
     if not require(title.run(value, 1), "entry after cancellation"): return

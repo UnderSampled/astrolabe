@@ -80,9 +80,9 @@ func check() -> void:
     if not require(dialogue.text.get_parsed_text().contains("café [literal] 0"), "native localized Unicode/literal brackets"): return
     dialogue.modulate.a = 1.0
     dialogue.set_process(false)
-    dialogue._process(0.2)
+    dialogue._source_draw(0.2)
     if not require(dialogue.page_start == 6 and not screen.source_dialog_is_over(), "finite page line controls deadline despite untimed padding"): return
-    dialogue._process(100.0)
+    dialogue._source_draw(100.0)
     if not require(dialogue.page_start == 6 and not dialogue.closing, "untimed final page holds"): return
     if not require(screen.source_change_dialog_behavior() and brain.calls == 0, "callback waits for fade and explicit procedure"): return
     screen.source_scroll_dialog(-1)

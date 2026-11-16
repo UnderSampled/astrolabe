@@ -120,7 +120,7 @@ func check() -> void:
         if not require((title.item == value) == (selector == 2), "GetGameState2 gates only RunDialog"): return
         if selector == 2:
             if not require(screen.active_presentation == title and screen.dialogue.item == null, "style4 owns shared dispatch"): return
-            for draw in range(11): title._process(0.011)
+            for draw in range(11): title._source_draw(0.011)
             if not require(title.panel.position == Vector2(16, 16) and title.panel.size == Vector2(288, 96), "source frame dimensions"): return
             if not require(title.source_text.visible and title.source_text.get_child_count() == 2, "source title text appears after opening"): return
             for index in range(2):
@@ -130,12 +130,12 @@ func check() -> void:
             screen.source_select_dialog()
             if not require(title.item == value and not screen.completion_pending, "Select reveals title without completing a behavior"): return
             screen.source_select_dialog()
-            for draw in range(12): title._process(0.0)
+            for draw in range(12): title._source_draw(0.0)
             if not require(not screen.source_dialog_is_over() and not screen.source_dialog_is_over_and_change_behavior() and screen.completion_pending, "MainActor speech gates title IsOver and callback consumption"): return
             scene.main_emitter.source_dialogue_record = null
             if not require(screen.source_dialog_is_over() and screen.completion_pending and screen.completion_normal == value.completion_normal, "Cond121 retains the source pending callback"): return
             if not require(screen.source_run_dialog(value.identity, 1, brain), "repeat Run replaces presentation"): return
-            for draw in range(11): title._process(0.011)
+            for draw in range(11): title._source_draw(0.011)
         else:
             # A false title predicate must still End another active dialogue.
             var ordinary: Resource = Fixture.fixture_item()
@@ -180,10 +180,10 @@ func check() -> void:
     callback_scene.brain.stop()
     callback_scene.brain.current_normal = -1
     if not require(screen.source_run_dialog(value.identity, 1, callback_scene.brain), "source title callback item opens"): return
-    for draw in range(11): title._process(0.011)
+    for draw in range(11): title._source_draw(0.011)
     screen.source_select_dialog()
     screen.source_select_dialog()
-    for draw in range(12): title._process(0.0)
+    for draw in range(12): title._source_draw(0.0)
     if not require(screen.completion_pending and screen.source_dialog_is_over_and_change_behavior(), "title callback uses shared explicit consumer"): return
     await process_frame
     if not require(callback_scene.brain.current_normal == value.completion_normal and not screen.completion_pending, "source completion reaches bound compiled Brain once"): return

@@ -141,7 +141,7 @@ func check() -> void:
             var panel: Control = dialogue.panel
             if not require(panel.size == Vector2(320,192) and panel.get_node("Top").stretch_mode == TextureRect.STRETCH_TILE and panel.get_node("Left").stretch_mode == TextureRect.STRETCH_TILE and panel.get_node("Center").stretch_mode == TextureRect.STRETCH_SCALE and not panel.get_node("Fallback").visible, "authored frame repeats edges/stretch center"): return
             if not require(not dialogue.continuation.visible, "continuation held while opening"): return
-            for index in range(14): dialogue._process(0.011)
+            for index in range(14): dialogue._source_draw(0.011)
             if not require(dialogue.continuation.visible and dialogue.continuation.texture_normal == style.continuation, "completed nonfinal page shows source arrow"): return
             var expected_arrow: Vector2 = Vector2(266,138) if item.box == 1 else style.continuation_origin(dialogue.position,3,root.get_visible_rect().size)
             if not require(dialogue.continuation.position.is_equal_approx(expected_arrow), "source arrow uses border width/side height or viewport anchor"): return
@@ -156,7 +156,7 @@ func check() -> void:
             var holder := SpeechHolder.new()
             root.add_child(holder)
             dialogue.voice_emitter = holder
-            for index in range(14): dialogue._process(0.011)
+            for index in range(14): dialogue._source_draw(0.011)
             if not require(dialogue.closing and not dialogue.continuation.visible, "finite final speech page completes without continue input"): return
             dialogue.cancel()
             holder.queue_free()

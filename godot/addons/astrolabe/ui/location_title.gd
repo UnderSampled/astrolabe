@@ -78,7 +78,27 @@ func refresh_layout() -> void:
             source_text.add_child(view)
     _apply_reveal()
 
+## The source presentation rules below step once per drawn frame (gated by
+## their own >10 ms / >2 ms timers, the close fade ungated), as 0056cc70 and
+## 0056d860/0056d960 do. They are validated at the 60 Hz presentation rate, so
+## at a higher display rate they would run faster per second: the close fade
+## 4x faster at 240 Hz. A source draw therefore runs at most once per
+## SOURCE_DRAW_SECONDS of elapsed time (the time since the last one is handed
+## to its timers, with no catch-up); at or below 60 Hz every frame is a draw,
+## exactly as before.
+const SOURCE_DRAW_SECONDS := 1.0 / 60.0
+var _source_draw_clock := 0.0
+
 func _process(delta: float) -> void:
+    _source_draw_clock += delta
+    if _source_draw_clock + 0.000001 < SOURCE_DRAW_SECONDS: return
+    var elapsed_since_draw := _source_draw_clock
+    # Keep the fractional remainder for an even cadence; drop it after a
+    # long frame, which (as at the source) is one draw, not several.
+    _source_draw_clock = _source_draw_clock - SOURCE_DRAW_SECONDS if _source_draw_clock < 2.0 * SOURCE_DRAW_SECONDS else 0.0
+    _source_draw(elapsed_since_draw)
+
+func _source_draw(delta: float) -> void:
     # Source drawing waits for MainActor's speech, while both timers keep time.
     if item != null and is_instance_valid(main_speech_emitter) and main_speech_emitter.get("source_dialogue_record") != null:
         if _opening: _step_elapsed += delta
