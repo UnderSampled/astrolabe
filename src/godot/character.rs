@@ -206,13 +206,17 @@ pub(super) fn export_configuration(project: &mut Project, config: &ObjectList) -
             .map(|b| b.to_string())
             .collect::<Vec<_>>()
             .join(",");
-        let speech_skip = config
+        let object_kinds = config
             .parts
             .iter()
-            .map(|p| u8::from(p.kind == ObjectPartKind::Absent).to_string())
+            .map(|p| match p.kind {
+                ObjectPartKind::Absent => "255",
+                ObjectPartKind::Model => "0",
+                ObjectPartKind::Action => "5",
+            })
             .collect::<Vec<_>>()
             .join(",");
-        project.write(path.clone(), format!("[gd_resource type=\"Resource\" load_steps=2 format=3]\n[ext_resource type=\"Script\" path=\"res://addons/astrolabe/character/configuration.gd\" id=\"script\"]\n[resource]\nresource_local_to_scene = true\nscript = ExtResource(\"script\")\nsource_id = {}\npayload_order = PackedInt32Array({order})\nhas_reset_payloads = {}\nrestored = false\nspeech_codes = PackedByteArray({speech_codes})\nspeech_skip = PackedByteArray({speech_skip})\n", quoted(config.path.as_str()), config.reset_parts.is_some()).as_bytes())?;
+        project.write(path.clone(), format!("[gd_resource type=\"Resource\" load_steps=2 format=3]\n[ext_resource type=\"Script\" path=\"res://addons/astrolabe/character/configuration.gd\" id=\"script\"]\n[resource]\nresource_local_to_scene = true\nscript = ExtResource(\"script\")\nsource_id = {}\npayload_order = PackedInt32Array({order})\nhas_reset_payloads = {}\nrestored = false\nspeech_codes = PackedByteArray({speech_codes})\nobject_kinds = PackedByteArray({object_kinds})\n", quoted(config.path.as_str()), config.reset_parts.is_some()).as_bytes())?;
     }
     Ok(format!("res://{path}"))
 }

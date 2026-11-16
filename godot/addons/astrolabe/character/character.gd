@@ -1987,7 +1987,7 @@ func source_collide_with_slope() -> bool:
 ## index = trunc((position * 1/65536 - offset) * rate) is matched against the
 ## current object list's entry bytes +0e/+0f/+10 in three nearest-byte passes;
 ## code 0x0c keeps the keyed object and an index past the record's limit ends
-## it. The position is the voice's playback time (16.16 seconds); the offset
+## it. A selected action entry leaves the channel's current object in place. The position is the voice's playback time (16.16 seconds); the offset
 ## word (Data3D+1a8) is cleared when the speech begins (0041e8a0). Slots no
 ## clip samples get a configured anchor on first use, filled from the
 ## channel's native bank like every other slot.
@@ -2029,7 +2029,14 @@ func _update_speech_animation() -> void:
         if int(wanted[0]) == 0x0c:
             channel.set("speech_part", &"")
             continue
-        channel.set("speech_part", _speech_anchor(channel, _speech_select(wanted)))
+        # 004330f0 draws a selected model; for an action entry (zero scale
+        # word, checked at import) it assigns nothing, so the channel keeps
+        # the object it showed on the previous frame (keyed or spoken).
+        var slot := _speech_select(wanted)
+        var order: PackedInt32Array = source_configuration.get("payload_order")
+        var kinds: PackedByteArray = source_configuration.get("object_kinds")
+        if slot < order.size() and order[slot] < kinds.size() and kinds[order[slot]] != 0: continue
+        channel.set("speech_part", _speech_anchor(channel, slot))
 
 ## 0041e4c0's three passes over the current object list: nearest first byte
 ## (ties kept in order; the first sets the reference), then nearest second
@@ -2037,10 +2044,10 @@ func _update_speech_animation() -> void:
 ## among those also sharing the second reference byte. Result 0 when none.
 func _speech_select(wanted: Array) -> int:
     var codes: PackedByteArray = source_configuration.get("speech_codes")
-    var skip: PackedByteArray = source_configuration.get("speech_skip")
+    var kinds: PackedByteArray = source_configuration.get("object_kinds")
     var order: PackedInt32Array = source_configuration.get("payload_order")
     var code := func(slot: int, byte: int) -> int: return int(codes[order[slot] * 3 + byte])
-    var valid := func(slot: int) -> bool: return order[slot] * 3 + 2 < codes.size() and (order[slot] >= skip.size() or skip[order[slot]] == 0)
+    var valid := func(slot: int) -> bool: return order[slot] * 3 + 2 < codes.size() and (order[slot] >= kinds.size() or kinds[order[slot]] != 255)
     var first: Array[int] = []
     var best := 30000
     for slot in order.size():
