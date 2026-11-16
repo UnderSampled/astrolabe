@@ -935,11 +935,12 @@ func decide_rebase(context: Dictionary, points: Dictionary, channel: String, fra
     var drawn_b := Lib.transformed(mesh_b, local_b)
     var index_end := Lib.transformed(mesh_a, local_b)
     var index_travel := Lib.mean_distance(drawn_a, index_end)
-    # Only a turn that moves the points more than their centroid can have a
-    # cheaper set explanation; skip the alignment otherwise.
-    var centroid_move := Lib.centroid(drawn_a).distance_to(Lib.centroid(drawn_b))
-    if index_travel <= 2.0 * centroid_move + 0.01: return
     var index_cost := index_travel + (0.0 if slot_a == slot_b else Lib.chamfer(index_end, drawn_b))
+    # A rigid motion that carries the points onto the next frame's travels at
+    # least as far as their centroid (mean |Ex - x| >= |mean(Ex - x)|), so no
+    # set explanation can beat an index cost already within the tie of that.
+    var centroid_move := Lib.centroid(drawn_a).distance_to(Lib.centroid(drawn_b))
+    if index_cost <= centroid_move + REBASE_TIE: return
     var motion := Lib.icp(drawn_a, drawn_b, REBASE_ICP_ITERATIONS)
     var set_end := Lib.transformed(drawn_a, motion)
     var set_cost := Lib.mean_distance(drawn_a, set_end) + Lib.chamfer(set_end, drawn_b)
