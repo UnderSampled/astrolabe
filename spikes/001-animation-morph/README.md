@@ -594,6 +594,15 @@ Not done in this spike:
   uses (hide the alternates' nodes before any clip starts) and a presentation
   setting that picks the library. Contact areas and configuration swaps of
   parts that an alternate hides are untested.
+  A capture of the full New Game intro (2026-11-16) needed neither: in an
+  ignored copy of `godot/`, each Manoir alternate actor scene (Hype, the three
+  Gogood actors, two pigeons) gets a default library with the `smooth` clip
+  where one exists and the faithful clip otherwise, and every faithful clip
+  (`restored/` too) gets one t=0 key per alternate node that hides it, so
+  the hide hook is animation content. The level's ext_resources point at those
+  scenes. `character.gd` plays `state_N` unchanged; the Movie Maker capture
+  reached the source handoff with every sampled Hype and Gogood clip tweened.
+  Recipe and capture script: `output/intro-enhanced/` (local, ignored).
 - **Transitions between states.** The last frame of one state into the first
   of the next is stepped, as in the original's dormant mode.
 - **Morphing a large fold.** A frame-mesh change is a linear point morph; at
