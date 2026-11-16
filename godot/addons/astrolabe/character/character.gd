@@ -208,6 +208,9 @@ func _ready() -> void:
     if motion_enabled or current_mechanics != null:
         source_motion_binding_present = true
     if motion_enabled:
+        var channels := get_node_or_null("Channels")
+        if channels != null: channels.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+        get_tree().physics_frame.connect(_restore_tick_pose)
         _configure_motion()
         _collide_with_actor_zones()
         # Walking down stairs must keep ground contact, or the fall reflex fires mid-step.
@@ -239,6 +242,9 @@ func _process(delta: float) -> void:
     if not motion_enabled:
         advance(delta)
         source_camera_data3d_step(delta)
+    else:
+        _present_between_ticks()
+    _update_speech_animation()
 
 func _physics_process(delta: float) -> void:
     if not PROFILED:
@@ -255,11 +261,11 @@ func _physics_step(delta: float) -> void:
         global_position = source_lift_motion.position
         # The original lift callback writes absolute translation directly.
         # It also runs for stationary actors with no animation root movement.
-        if motion_enabled: advance(delta)
+        if motion_enabled: _advance_tick(delta)
         source_camera_data3d_step(delta)
         return
     if not motion_enabled: return
-    advance(delta)
+    _advance_tick(delta)
     # The animation never changes this body's position. Apply its local motion
     # once, through native contact resolution. Forces/impulses persist independently.
     if not source_turned_this_tick and not root_motion_turn.is_equal_approx(Quaternion.IDENTITY):
@@ -1873,12 +1879,14 @@ func source_actor_set_absolute_position(actor_asset: String, point: Vector3) -> 
     if actor == null or not actor.is_inside_tree():
         return false
     actor.global_position = Vector3(point.x, point.z, -point.y)
+    actor.reset_physics_interpolation()
     return true
 
 func source_actor_set_absolute_position_from_receiver(actor: Node3D, point: Vector3) -> bool:
     if not is_instance_valid(actor) or not actor.is_inside_tree() or not point.is_finite():
         return false
     actor.global_position = Vector3(point.x, point.z, -point.y)
+    actor.reset_physics_interpolation()
     return true
 
 func source_set_object_active(actor_asset: String, active: bool) -> bool:
@@ -1944,6 +1952,7 @@ func source_set_absolute_position(point: Vector3) -> bool:
     if not point.is_finite():
         return false
     global_position = Vector3(point.x, point.z, -point.y)
+    reset_physics_interpolation()
     source_research_sector()
     return true
 
@@ -1971,6 +1980,189 @@ func source_collide_with_slope() -> bool:
     # walkable floor classification before reporting a slope to source AI.
     var floor_alignment := get_floor_normal().normalized().dot(up_direction.normalized())
     return floor_alignment > 0.0 and floor_alignment < 0.999
+
+## Speech animation (lip sync). While a dialogue voice plays, the original's
+## GAM_PlayAnim (004330f0) asks 0041e4c0 which object each channel listed in
+## the speech record shows: the record's code triple at
+## index = trunc((position * 1/65536 - offset) * rate) is matched against the
+## current object list's entry bytes +0e/+0f/+10 in three nearest-byte passes;
+## code 0x0c keeps the keyed object and an index past the record's limit ends
+## it. The position is the voice's playback time (16.16 seconds); the offset
+## word (Data3D+1a8) is cleared when the speech begins (0041e8a0). Slots no
+## clip samples get a configured anchor on first use, filled from the
+## channel's native bank like every other slot.
+var _speech_record: Resource
+var _speech_player: Node
+var _speech_channels: Array[Node] = []
+
+func begin_speech_animation(record: Resource, player: Node) -> void:
+    end_speech_animation()
+    if record == null or player == null or (record.get("speech_channels") as PackedByteArray).is_empty(): return
+    if source_configuration == null or (source_configuration.get("speech_codes") as PackedByteArray).is_empty(): return
+    _speech_record = record
+    _speech_player = player
+    _update_speech_animation()
+
+func end_speech_animation() -> void:
+    for channel in _speech_channels:
+        if is_instance_valid(channel): channel.set("speech_part", &"")
+    _speech_channels.clear()
+    _speech_record = null
+    _speech_player = null
+
+func _update_speech_animation() -> void:
+    if _speech_record == null: return
+    if not is_instance_valid(_speech_player) or not bool(_speech_player.get("playing")):
+        end_speech_animation()
+        return
+    var position := int(floor(float(_speech_player.call("get_playback_position")) * 65536.0))
+    var index := int(float(position) / 65536.0 * float(int(_speech_record.speech_rate) & 255))
+    if index > int(_speech_record.speech_frame_limit):
+        end_speech_animation()
+        return
+    var codes: PackedByteArray = _speech_record.speech_codes
+    var wanted := [codes[index * 3], codes[index * 3 + 1], codes[index * 3 + 2]]
+    for channel_id in (_speech_record.speech_channels as PackedByteArray):
+        var channel := get_node_or_null("Channels/channel_%d" % channel_id)
+        if channel == null: continue
+        if not _speech_channels.has(channel): _speech_channels.append(channel)
+        if int(wanted[0]) == 0x0c:
+            channel.set("speech_part", &"")
+            continue
+        channel.set("speech_part", _speech_anchor(channel, _speech_select(wanted)))
+
+## 0041e4c0's three passes over the current object list: nearest first byte
+## (ties kept in order; the first sets the reference), then nearest second
+## byte among those sharing the reference first byte, then nearest third byte
+## among those also sharing the second reference byte. Result 0 when none.
+func _speech_select(wanted: Array) -> int:
+    var codes: PackedByteArray = source_configuration.get("speech_codes")
+    var skip: PackedByteArray = source_configuration.get("speech_skip")
+    var order: PackedInt32Array = source_configuration.get("payload_order")
+    var code := func(slot: int, byte: int) -> int: return int(codes[order[slot] * 3 + byte])
+    var valid := func(slot: int) -> bool: return order[slot] * 3 + 2 < codes.size() and (order[slot] >= skip.size() or skip[order[slot]] == 0)
+    var first: Array[int] = []
+    var best := 30000
+    for slot in order.size():
+        if not valid.call(slot): continue
+        var distance := absi(int(code.call(slot, 0)) - int(wanted[0]))
+        if distance == best: first.append(slot)
+        if distance < best:
+            best = distance
+            first = [slot]
+    if first.is_empty(): return 0
+    var reference_first := int(code.call(first[0], 0))
+    var second: Array[int] = []
+    best = 30000
+    for slot in first:
+        if int(code.call(slot, 0)) != reference_first: continue
+        var distance := absi(int(code.call(slot, 1)) - int(wanted[1]))
+        if distance == best: second.append(slot)
+        if distance < best:
+            best = distance
+            second = [slot]
+    if second.is_empty(): return 0
+    var reference_second := int(code.call(second[0], 1))
+    var result := 0
+    best = 30000
+    for slot in second:
+        if int(code.call(slot, 0)) != reference_first or int(code.call(slot, 1)) != reference_second: continue
+        var distance := absi(int(code.call(slot, 2)) - int(wanted[2]))
+        if distance < best:
+            best = distance
+            result = slot
+    return result
+
+## The channel's anchor for a configuration slot, made and filled from the
+## channel's native bank on first use when no clip samples that slot.
+func _speech_anchor(channel: Node, slot: int) -> StringName:
+    var name := StringName(("reset_part_" if restored_configuration else "part_") + str(slot))
+    if channel.has_node(NodePath(name)): return name
+    var order: PackedInt32Array = source_configuration.get("payload_order")
+    if slot >= order.size(): return &""
+    var identity := str(source_configuration.get("source_id"))
+    var bank: CONFIGURED_BANK = null
+    for candidate in channel.get_children():
+        if str(candidate.get_meta("source_configuration", "")) == identity and bool(candidate.get_meta("source_restored", false)) == restored_configuration:
+            bank = candidate as CONFIGURED_BANK
+            break
+    if bank == null or bank.catalog.payload_scenes[order[slot]] == null: return &""
+    var payload := bank.acquire_payload(order[slot], self)
+    if payload == null or not source_rendering.prepare_payload(self, payload): return &""
+    var anchor := Node3D.new()
+    anchor.set_script(load("res://addons/astrolabe/character/configured_slot.gd"))
+    anchor.name = name
+    anchor.visible = false
+    anchor.process_mode = Node.PROCESS_MODE_DISABLED
+    anchor.top_level = true
+    anchor.set_meta("configuration_slot", slot)
+    channel.add_child(anchor)
+    anchor.call("attach_payload", payload)
+    return name
+
+## Presentation between physics ticks. With physics interpolation the body
+## (and the camera) are drawn between their last two tick transforms, at the
+## display's own rate. The animated pose is drawn at the matching point
+## between the animation times of those two ticks, so parts, blend shapes and
+## part swaps also change every displayed frame (120 or 240 Hz) instead of
+## stepping at the 60 Hz tick. Gameplay never sees it: a second, presentation-
+## only AnimationPlayer (same libraries, no root motion) does the posing with
+## update_only seeks (no method/cue or audio tracks), and puts the tick pose
+## back at the start of every physics frame, before any _physics_process.
+## (Other physics_frame listeners run in no defined order; call
+## _restore_tick_pose() first when one must read the tick pose.) The gameplay player's position, cues and
+## root motion are never touched (seeking it between ticks changed root motion
+## and delayed Gogood's scripted walk by 6 s). The Channels subtree is posed
+## here, so the engine does not interpolate it again (it still follows the
+## body's interpolated transform). A clip change during a tick shows the tick
+## pose.
+var _tick_clip: StringName = &""
+var _tick_from := 0.0
+var _tick_to := 0.0
+var _between_ticks := false
+var _presenter: AnimationPlayer
+
+func _advance_tick(delta: float) -> void:
+    var clip := animation_player.assigned_animation if animation_player != null else &""
+    var from := animation_player.current_animation_position if clip != &"" else 0.0
+    advance(delta)
+    _tick_clip = clip if animation_player != null and animation_player.assigned_animation == clip else &""
+    _tick_from = from
+    _tick_to = animation_player.current_animation_position if _tick_clip != &"" else 0.0
+
+func _ensure_presenter() -> AnimationPlayer:
+    if _presenter != null: return _presenter
+    _presenter = AnimationPlayer.new()
+    _presenter.name = "PresentationPlayer"
+    _presenter.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
+    _presenter.root_node = animation_player.root_node
+    for library in animation_player.get_animation_library_list():
+        _presenter.add_animation_library(library, animation_player.get_animation_library(library))
+    animation_player.add_sibling(_presenter)
+    return _presenter
+
+func _present_at(time: float) -> void:
+    var presenter := _ensure_presenter()
+    if presenter.assigned_animation != _tick_clip: presenter.play(_tick_clip)
+    presenter.seek(time, true, true)
+    source_channel_visibility.reapply_deactivated(self)
+
+func _present_between_ticks() -> void:
+    if _tick_clip == &"" or not get_tree().physics_interpolation or animation_player.assigned_animation != _tick_clip: return
+    var length := current_clip.length
+    var span := _tick_to - _tick_from
+    if span < 0.0: span += length
+    if span <= 0.000001 or length <= 0.0: return
+    var time := _tick_from + span * Engine.get_physics_interpolation_fraction()
+    if time >= length: time -= length
+    _present_at(time)
+    _between_ticks = true
+
+func _restore_tick_pose() -> void:
+    if not _between_ticks: return
+    _between_ticks = false
+    if animation_player == null or animation_player.assigned_animation != _tick_clip: return
+    _present_at(_tick_to)
 
 func advance(seconds: float) -> void:
     # Godot folds a large advance to one loop. Bound its native playback at
@@ -2527,6 +2719,7 @@ func _cue(action: Resource, frame: int, channel: int, slot: int, channel_path: S
         var generated := generated_object
         generated_object = null
         generated.global_transform = attachment.global_transform
+        generated.reset_physics_interpolation()
         generated_object_released.emit(generated, attachment)
         if generated.has_method("source_set_object_active_state"):
             generated.call("source_set_object_active_state", true)

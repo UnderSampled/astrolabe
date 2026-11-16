@@ -30,6 +30,10 @@ window/size/viewport_height=768
 import/use_multiple_threads=false
 export/convert_text_resources_to_binary=true
 
+[physics]
+
+common/physics_interpolation=true
+
 [rendering]
 
 renderer/rendering_method="gl_compatibility"

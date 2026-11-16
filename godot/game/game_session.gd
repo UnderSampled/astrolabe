@@ -482,6 +482,7 @@ func _open_travel_save() -> void:
         return
     if main_normal >= 0 and brain != null: brain.call("change_normal", main_normal)
     actor.global_transform = selected_save["pose"]
+    actor.reset_physics_interpolation()
     _locate_player_sector()
     await get_tree().physics_frame
     if not is_inside_tree(): return
@@ -569,6 +570,7 @@ func restore_source_camera_presentation(required: bool = true) -> bool:
     if not is_instance_valid(level) or not level.is_ancestor_of(selected) or not bool(selected.get("source_viewport_registered")) or int(selected.get("source_viewport_context")) != 1:
         fail("The selected source camera does not belong to the active manor viewport.")
         return false
+    selected.reset_physics_interpolation()
     selected.make_current()
     if viewport.get_camera_3d() != selected:
         fail("The primary source camera could not become the rendered view.")
@@ -681,6 +683,7 @@ func install_level_transition(destination: Node3D, entry: String, camera_entry: 
     demo_camera.set("target", new_actor)
     if destination_camera != null:
         demo_camera.call("release_transition_view")
+        destination_camera.reset_physics_interpolation()
         destination_camera.make_current()
     else:
         demo_camera.call("release_transition_view")
@@ -904,6 +907,7 @@ func _apply_world_state(destination: Node3D, world: Dictionary) -> void:
         _apply_brain_state(node_brain, saved["brain"])
         _apply_references(node_brain, destination, saved.get("references", {}), source_actor_nodes)
         node.global_transform = saved["transform"]
+        node.reset_physics_interpolation()
         if int(saved["normal"]) >= 0: node_brain.call("change_normal", int(saved["normal"]))
 
 func _capture_brain_state(source_brain: Node) -> Dictionary:

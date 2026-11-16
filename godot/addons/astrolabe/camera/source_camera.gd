@@ -310,6 +310,7 @@ func source_select_primary(context: Variant, previous_policy: Variant, placement
         var previous_owner := previous.get_parent() as Node3D
         if previous_owner == null: return false
         owner.global_transform = previous_owner.global_transform
+        owner.reset_physics_interpolation()
     # Placement zero still performs the sector query at the existing eye.
     # Other source placement words, except 2, also take this same branch.
     return _source_refresh_selection_sector(owner)
@@ -1505,6 +1506,7 @@ func source_set_position(point: Vector3) -> bool:
     if owner == null or not owner.is_inside_tree() or not point.is_finite():
         return false
     owner.global_position = point
+    owner.reset_physics_interpolation()
     if not _source_refresh_owner_sector_at(owner, point):
         return false
     var focus: Variant = _source_snapped_focus()

@@ -382,3 +382,35 @@ A missing tail is averaged as Godot's `Image.generate_mipmaps` does
 Native Animation inputs and published resources retain ordinary resource visibility.
 Editor import gets one minute per2,000 declared outputs, bounded to one through
 ten minutes; the native resource builder has its separate360-second deadline.
+
+### Display rate and physics ticks
+
+Gameplay runs at Godot's 60 physics ticks per second: the AI, the actors'
+motion and contacts, the source camera, and the animation advance with its cues
+and root motion. Compiled AI counts scheduled ticks (for example the crossbow
+model's 150-tick wait), so raising the tick rate would speed up authored timing
+and is not the way to a higher display rate. The original is not shown to run
+at a fixed 60 Hz: its frame consumer (004260f0) clamps a millisecond delta to
+16 to 80 ms, which is not a fixed loop, so 60 is the port's tick, not a parity
+fact.
+
+The display rate (120 or 240 Hz, and Movie Maker's `--fixed-fps`) is
+independent of the tick:
+
+- `physics/common/physics_interpolation` is on, so bodies and cameras are drawn
+  between their last two tick transforms.
+- Each moving actor's `Channels` subtree is not interpolated by the engine.
+  `character.gd` poses it every displayed frame at the matching point between
+  the two ticks' animation times, through a second, presentation-only
+  AnimationPlayer. That player uses `update_only` seeks and has no root motion
+  or cues, and it restores the tick pose before every physics frame, so
+  gameplay never sees the in-between pose: every `_physics_process` runs after
+  the restore. Other `physics_frame` listeners run in no defined order, so one
+  that reads a pose calls `_restore_tick_pose()` first. Seeking the gameplay player instead
+  changed root motion and delayed Gogood's opening walk by 6 s.
+- Teleports and camera placements or switches call
+  `reset_physics_interpolation()`, so a cut is never blended.
+- The session camera follows its target's interpolated transform.
+
+Per-draw UI steps keep the source's per-frame rules: the dialogue close fade
+and the text reveal advance once per displayed frame.
