@@ -14,19 +14,14 @@
 #   cases           correlation negative/edge cases (synthetic)
 #   facts           measured Godot 4.7.2 facts the converter relies on (rendered)
 #   convert         generate morph meshes, alternate libraries, inherited actor scenes
-#   skin            consolidated alternate: skeleton + merged rigidly skinned meshes (needs convert)
 #   guard-test      the converter refuses a plan that mislabels a UV-animated pair
 # Proof:
 #   verify          stepped morph == classic, every clip/frame/between frames/runtime advance
 #   verify-tween    opt-in tween: source frames, between frames, loop boundary, playback identity
-#   edit-skin       user edit of the merged asset survives a fresh process and a regeneration
-#   verify-skin     consolidated alternate draws the original at every source frame; tween against the parts' tween
 #   render          rendered comparisons: pixel statistics (lit and unshaded), slow and normal-speed videos
 #   render-before-after   Hype reference clip: original | first tween design | tween now | where they differ
 #   stutter         the reported stand-up stutter: continuity traces + focused checks (and the red baseline)
 #   render-stutter  before/after videos of the stand-up: whole actor and legs, 4x slower and normal speed
-#   render-merged   the merged skinned asset against the original and the per-part tween (needs skin)
-#   render-check    rendered pixel regression of the merged asset (needs skin)
 #   controls        scripted run of the preview's visible controls
 #   cost            load, memory, animation advance and draw counts
 #   edit-reload     edit/save/reload of generated native resources (two processes)
@@ -139,27 +134,6 @@ case "$step" in
   convert)
     # shellcheck disable=SC2046
     headless convert $(rig_args) "$@" ;;
-  skin)
-    # The consolidated alternate: one skeleton and merged skinned meshes per rig.
-    # shellcheck disable=SC2046
-    headless skin $(rig_args) | grep '^skin ' ;;
-  edit-skin)
-    # A user scene inheriting the merged asset, edited and saved in one process,
-    # checked in another; then the generator re-runs on the same inputs.
-    key=a6c988d014633c1f
-    SPIKE_LOG=edit-skin-write headless edit_skin --rig "$key" --phase write | grep '^edit_skin'
-    SPIKE_LOG=edit-skin-check headless edit_skin --rig "$key" --phase check | grep '^edit_skin'
-    dir="$(python3 -c "import json,sys; print([r for r in json.load(open(sys.argv[1]))['rigs'] if r['rig']==sys.argv[2]][0]['scene'].replace('res://', sys.argv[3] + '/').rsplit('/', 1)[0])" "$PROJECT/report/skin.json" "$key" "$PROJECT")"
-    before="$(cd "$dir" && sha256sum ./* | sort)"
-    user_before="$(sha256sum "$PROJECT"/overrides/animation-morph/skinned/*)"
-    SPIKE_LOG=edit-skin-regenerate headless skin --rig "$key" | grep -c '^skin' >/dev/null
-    [ "$before" = "$(cd "$dir" && sha256sum ./* | sort)" ] && echo "regenerated merged asset: byte-identical" || echo "regenerated merged asset: CHANGED"
-    [ "$user_before" = "$(sha256sum "$PROJECT"/overrides/animation-morph/skinned/*)" ] && echo "user scene: untouched by the generator" || echo "user scene: CHANGED"
-    SPIKE_LOG=edit-skin-check-after headless edit_skin --rig "$key" --phase check | grep '^edit_skin' ;;
-  verify-skin)
-    status=0
-    for key in "${RIG_KEYS[@]}"; do SPIKE_LOG="verify-skin-$key" SPIKE_TIMEOUT=3000 headless verify_skin --rig "$key" | grep '^verify_skin ' || status=1; done
-    exit "$status" ;;
   guard-test)
     python3 - "$PROJECT" "${RIG_KEYS[@]}" <<'PY'
 import json, sys
@@ -259,9 +233,8 @@ PY
     #   whole  one fixed camera on the whole actor from frame 96 (landing) to the
     #          end: original | final-run-2 tween | tween now
     #   legs   upper legs from frame 101 to the end: the final-run-2 capture (camera
-    #          following the mesh AABBs, final-run-2 tween) beside the original,
-    #          the tween now and the merged skinned asset's tween under one fixed
-    #          camera (needs skin)
+    #          following the mesh AABBs, final-run-2 tween) beside the original
+    #          and the tween now under one fixed camera
     BEFORE="$OUT/known-good-final-run-2/hype-smooth.animations.res"
     [ -f "$BEFORE" ] || { echo "no final-run-2 library at $BEFORE" >&2; exit 1; }
     mkdir -p "$PROJECT/report/before" && cp "$BEFORE" "$PROJECT/report/before/hype-smooth-final-run-2.animations.res"
@@ -277,55 +250,13 @@ PY
       SPIKE_RESOLUTION=840x448 SPIKE_LOG="render-stutter-legs-before-$label" rendered render "${clip[@]}" "${before[@]}" --panels classic,before \
         --focus channels:22,23 --follow --follow-aim mesh-aabb --zoom 1.0 --frames 101:131 --substeps "$substeps" --loops "$loops" \
         --label "before=before: final-run-2 tween, camera on mesh AABB" --out "$OUT/renders/hype-standup-legs-$label-a" >/dev/null
-      SPIKE_RESOLUTION=1260x448 SPIKE_LOG="render-stutter-legs-now-$label" rendered render "${clip[@]}" --panels classic,smooth,merged \
+      SPIKE_RESOLUTION=840x448 SPIKE_LOG="render-stutter-legs-now-$label" rendered render "${clip[@]}" --panels classic,smooth \
         --focus channels:22,23 --zoom 1.6 --frames 101:131 --substeps "$substeps" --loops "$loops" --label "classic=original frames, fixed camera" \
-        --label "smooth=now: tween on the parts, fixed camera" --label "merged=now: tween on the merged skinned asset" --out "$OUT/renders/hype-standup-legs-$label-b" >/dev/null
+        --label "smooth=now: tween, fixed camera" --out "$OUT/renders/hype-standup-legs-$label-b" >/dev/null
       ffmpeg -loglevel error -y -framerate 60 -i "$OUT/renders/hype-standup-legs-$label-a/frame_%04d.png" -framerate 60 -i "$OUT/renders/hype-standup-legs-$label-b/frame_%04d.png" \
         -filter_complex "[0:v]crop=420:448:420:0[a];[a][1:v]hstack=inputs=2" -c:v libx264 -pix_fmt yuv420p -crf 16 "$OUT/renders/hype-standup-legs-$label.mp4"
       ffmpeg -loglevel error -y -i "$OUT/renders/hype-standup-legs-$label.mp4" -vf "select='not(mod(n\,24))',scale=iw/2:-1,tile=3x2" -frames:v 1 "$OUT/renders/hype-standup-legs-$label-contact.png"
     done ;;
-  render-merged)
-    # The consolidated asset (run.sh skin) against the original and the
-    # per-part tween, Hype state_361, one fixed camera on the whole actor;
-    # native samples only. 4x slower first (12 per source frame at 60 fps).
-    clip=(--rig a6c988d014633c1f --clip state_361 --size 420 --focus morph --zoom 0.9 --frames 96:131)
-    for speed in "slow4x 12 1" "normal 3 2"; do
-      # shellcheck disable=SC2086
-      set -- $speed; label="$1"; substeps="$2"; loops="$3"
-      SPIKE_RESOLUTION=1260x448 SPIKE_LOG="render-merged-$label" rendered render "${clip[@]}" --panels classic,smooth,merged \
-        --label "smooth=tween on the separate parts" --label "merged=tween on the merged skinned asset" \
-        --substeps "$substeps" --loops "$loops" --out "$OUT/renders/hype-merged-asset-whole-$label" >/dev/null
-      encode "$OUT/renders/hype-merged-asset-whole-$label" 60
-    done
-    # Source frames: the merged asset with the original frames against the
-    # original, and where they draw differently (orange).
-    SPIKE_RESOLUTION=1260x448 SPIKE_LOG="render-merged-stepped" rendered render "${clip[@]}" --panels classic,skinned --difference classic,skinned \
-      --substeps 1 --out "$OUT/renders/hype-merged-asset-original-frames" >/dev/null
-    encode "$OUT/renders/hype-merged-asset-original-frames" 20 ;;
-  render-check)
-    # Rendered regression of the merged asset (pixels, not vertices): the
-    # merged scene against the original at source frames (lit and unshaded),
-    # on Hype's strongest squash clip, on Gogood's clip with most tweened
-    # changes, and its tween against the per-part tween at quarter frames.
-    # A pixel counts when a channel differs by more than 8/255.
-    C="$OUT/renders/check"
-    hype=(--rig a6c988d014633c1f --size 420 --focus morph --zoom 0.9 --no-frames)
-    SPIKE_RESOLUTION=1260x448 SPIKE_LOG=check-standup rendered render "${hype[@]}" --clip state_361 --frames 96:131 --substeps 1 --panels classic,skinned --difference classic,skinned --out "$C-standup-lit" | grep '^render difference'
-    SPIKE_RESOLUTION=1260x448 SPIKE_LOG=check-standup-unshaded rendered render "${hype[@]}" --clip state_361 --frames 96:131 --substeps 1 --panels classic,skinned --difference classic,skinned --unshaded --out "$C-standup-unshaded" | grep '^render difference'
-    SPIKE_RESOLUTION=1260x448 SPIKE_LOG=check-stretch rendered render "${hype[@]}" --clip state_160 --substeps 1 --panels classic,skinned --difference classic,skinned --out "$C-stretch-state_160" | grep '^render difference'
-    SPIKE_RESOLUTION=1260x448 SPIKE_LOG=check-gogood rendered render --rig c9e7e8f35924bf99 --size 420 --zoom 1.3 --no-frames --substeps 1 --panels classic,skinned --difference classic,skinned --out "$C-gogood" | grep '^render difference'
-    SPIKE_RESOLUTION=1260x448 SPIKE_LOG=check-tween rendered render "${hype[@]}" --clip state_361 --frames 96:131 --substeps 4 --panels classic,smooth,merged --difference smooth,merged --out "$C-tween-state_361" | grep '^render difference'
-    python3 - "$C" <<'PY'
-import json, sys
-limits = {"standup-lit": 10, "standup-unshaded": 10, "stretch-state_160": 10, "gogood": 10, "tween-state_361": 20}
-failed = False
-for name, limit in limits.items():
-    worst = json.load(open(f"{sys.argv[1]}-{name}-difference.json"))["worst"]["over_8"]
-    print(f"render-check {name}: worst {worst} px over 8/255 (limit {limit})", "ok" if worst <= limit else "FAILED")
-    failed = failed or worst > limit
-sys.exit(1 if failed else 0)
-PY
-    ;;
   controls)
     for i in "${!RIG_KEYS[@]}"; do
       sync_scripts
@@ -333,7 +264,7 @@ PY
         --log-file "$OUT/logs/preview-demo-${RIG_NAMES[$i]}.log" res://spike/preview.tscn -- --rig "${RIG_KEYS[$i]}" --demo 8 --out "$OUT/renders/controls-${RIG_NAMES[$i]}" | grep '^preview demo'
     done ;;
   cost)
-    for key in a6c988d014633c1f 6b4c8190b4de5682; do for what in classic alternate skinned; do
+    for key in a6c988d014633c1f 6b4c8190b4de5682; do for what in classic alternate; do
       SPIKE_LOG="cost-$what" headless cost --rig "$key" --what "$what" | grep '^cost '
       SPIKE_RESOLUTION=640x480 SPIKE_LOG="cost-$what-rendered" rendered cost --rig "$key" --what "$what" >/dev/null
     done; done ;;

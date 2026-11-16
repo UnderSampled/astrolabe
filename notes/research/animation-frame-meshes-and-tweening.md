@@ -148,8 +148,9 @@ From `spikes/001-animation-morph/godot/engine_facts.gd`:
   Gram-Schmidt (`Basis.get_rotation_quaternion`) misreads such a key as a turn.
 - The hierarchy table differs between clips for many channels (Hype's ch22 is
   a root in 5,782 frames and a child of ch0 in 656), so a fixed skeleton
-  matches the per-frame parenting only at the keys; the spike's skinned clips
-  add keys from the parent-relative curve to follow it in between.
+  matches the per-frame parenting only at the keys; the shelved skinned
+  experiment (branch `spike/animation-boneworks`) added keys from the
+  parent-relative curve to follow it in between.
 - Neither the vertex-morph table of the dormant mode nor its quaternion
   slerp-versus-nlerp choice was read; the spike uses slerp. Static reading,
   not run.

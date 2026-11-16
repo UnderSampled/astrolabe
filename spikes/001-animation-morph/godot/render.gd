@@ -144,9 +144,7 @@ func run() -> int:
         light.rotation = Vector3(-0.9, 0.6, 0.0)
         light.light_energy = 1.0
         viewport.add_child(light)
-        var source := classic_path if mode == "classic" else alternate_path
-        if mode == "skinned" or mode == "merged": source = skinned_scene(key)
-        var actor := Lib.presentation_actor(load(source))
+        var actor := Lib.presentation_actor(load(classic_path if mode == "classic" else alternate_path))
         actor.set_process(false)
         actor.set_physics_process(false)
         actor.set("suppress_cues", true)
@@ -158,8 +156,7 @@ func run() -> int:
         var label := Label.new()
         label.position = Vector2(size * index + 8, 4)
         label.text = {"classic": "original frames, stepped (default)", "morph": "morph targets, stepped keys", "smooth": "tweened between source frames (opt-in)",
-            "before": "tweened, first design (exact groups only)",
-            "skinned": "merged skinned asset, original frames", "merged": "merged skinned asset, tweened"}[mode]
+            "before": "tweened, first design (exact groups only)"}[mode]
         if captions.has(mode): label.text = captions[mode]
         if mode == "before":
             (actor.get_node("AnimationPlayer") as AnimationPlayer).add_animation_library(&"before", load(before_library))
@@ -168,10 +165,6 @@ func run() -> int:
         views[mode] = viewport
         actors[mode] = actor
         players[mode] = actor.get_node("AnimationPlayer")
-        # The merged scene's player would advance on its own between a seek and
-        # its capture; the accepted actors' players are driven by character.gd.
-        if mode == "skinned" or mode == "merged":
-            (players[mode] as AnimationPlayer).callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
     if difference_of.size() == 2:
         var shader := Shader.new()
         shader.code = "shader_type canvas_item;\nuniform sampler2D first : filter_nearest;\nuniform sampler2D second : filter_nearest;\nvoid fragment() {\n\tvec3 a = texture(first, UV).rgb;\n\tvec3 b = texture(second, UV).rgb;\n\tfloat delta = max(max(abs(a.r - b.r), abs(a.g - b.g)), abs(a.b - b.b));\n\tfloat grey = dot(b, vec3(0.299, 0.587, 0.114)) * 0.45;\n\tCOLOR = vec4(mix(vec3(grey), vec3(1.0, 0.35, 0.1), clamp(delta * 8.0, 0.0, 1.0)), 1.0);\n}\n"
@@ -218,13 +211,11 @@ func run() -> int:
     if end_frame < 0 or end_frame > frames: end_frame = frames
     var span := range(first_frame, end_frame)
     var names := {"classic": clip, "morph": clip, "smooth": clip, "before": clip}
-    names["skinned"] = "skinned/" + clip
-    names["merged"] = "skinned_smooth/" + clip
     for mode in ["morph", "smooth", "before"]:
         if MODES.has(mode):
             names[mode] = "%s/%s" % [mode, clip] if (players[mode] as AnimationPlayer).has_animation(StringName("%s/%s" % [mode, clip])) else clip
     for mode in MODES:
-        if (actors[mode] as Node).has_node("Channels"): Lib.reset_alternates(actors[mode])
+        Lib.reset_alternates(actors[mode])
         (players[mode] as AnimationPlayer).play(StringName(names[mode]))
 
     # Frame the actor over the whole clip with one fixed camera per view.
@@ -350,13 +341,6 @@ func run() -> int:
         report.between_frames.identical, report.between_frames.compared,
         report.smooth_vs_classic_at_source_frames.identical, report.smooth_vs_classic_at_source_frames.compared])
     return 0
-
-## The consolidated scene skin.gd wrote for a rig.
-func skinned_scene(key: String) -> String:
-    for entry in Lib.read_json("res://report/skin.json").rigs:
-        if entry.rig == key: return entry.scene
-    push_error("render: no skinned scene for " + key)
-    return ""
 
 ## The merged AABBs of the meshes the channels show (the earlier --follow aim).
 func mesh_bounds(actor: Node3D, only: Dictionary) -> AABB:

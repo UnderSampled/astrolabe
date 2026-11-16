@@ -109,12 +109,13 @@ it suggests for a later integration:
   to the frame's source parent (rotation slerp, stretch and translation
   linear) and composing it again keeps parts rigid and joints attached. A
   skeleton does this natively.
-- **Known transforms are enough for a skinned character.** One bone per
-  source channel, a leaf bone per frame mesh (scale 1 shown, 0 hidden) and the
-  parts merged into skinned meshes with every vertex on one bone reproduce
-  every source frame; no bone or weight has to be inferred. Godot skins
-  normals with the bone matrix itself, so keys that stretch a part unevenly
-  light it approximately.
+- **The selected enhancement keeps the original parts.** The opt-in tween
+  on the part meshes is the final choice (UnderSampled, 2026-11-16). A merged,
+  rigidly skinned version (one bone per source channel, a leaf bone per frame
+  mesh, no inferred weights) matched every source frame but was shelved on
+  branch `spike/animation-boneworks`: frame variants still switch, sprites and
+  stretched parts (Godot skins normals with the bone matrix itself) need
+  separate nodes, and it drew 3x the draw calls.
 - **Open before any integration:** contact areas and configuration swaps of the
   parts an alternate hides, the memory cost of keeping every alternate loaded,
   and levels beyond the Manor and Brigand.
