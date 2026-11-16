@@ -117,6 +117,10 @@ func _begin_voice() -> void:
     emitter.voice_started.connect(_voice_started)
     emitter.play_dialogue_speech(active_speech_record)
     emitter.voice_started.disconnect(_voice_started)
+    # The speaker animates the channels its speech record lists (0041e4c0).
+    var speaker := emitter.get_parent()
+    if is_instance_valid(voice_player) and speaker != null and speaker.has_method("begin_speech_animation"):
+        speaker.begin_speech_animation(active_speech_record, voice_player)
     if is_instance_valid(voice_player):
         var selected_record := active_speech_record
         var generation := _generation

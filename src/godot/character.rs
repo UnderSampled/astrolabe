@@ -197,7 +197,22 @@ pub(super) fn export_configuration(project: &mut Project, config: &ObjectList) -
             .map(|n| n.to_string())
             .collect::<Vec<_>>()
             .join(",");
-        project.write(path.clone(), format!("[gd_resource type=\"Resource\" load_steps=2 format=3]\n[ext_resource type=\"Script\" path=\"res://addons/astrolabe/character/configuration.gd\" id=\"script\"]\n[resource]\nresource_local_to_scene = true\nscript = ExtResource(\"script\")\nsource_id = {}\npayload_order = PackedInt32Array({order})\nhas_reset_payloads = {}\nrestored = false\n", quoted(config.path.as_str()), config.reset_parts.is_some()).as_bytes())?;
+        // Speech animation codes (0041e4c0): object entry bytes +0e..+10, three
+        // per original slot; entries whose +0c kind word is ffff are skipped.
+        let speech_codes = config
+            .parts
+            .iter()
+            .flat_map(|p| p.unknown[4..7].iter().copied())
+            .map(|b| b.to_string())
+            .collect::<Vec<_>>()
+            .join(",");
+        let speech_skip = config
+            .parts
+            .iter()
+            .map(|p| u8::from(p.kind == ObjectPartKind::Absent).to_string())
+            .collect::<Vec<_>>()
+            .join(",");
+        project.write(path.clone(), format!("[gd_resource type=\"Resource\" load_steps=2 format=3]\n[ext_resource type=\"Script\" path=\"res://addons/astrolabe/character/configuration.gd\" id=\"script\"]\n[resource]\nresource_local_to_scene = true\nscript = ExtResource(\"script\")\nsource_id = {}\npayload_order = PackedInt32Array({order})\nhas_reset_payloads = {}\nrestored = false\nspeech_codes = PackedByteArray({speech_codes})\nspeech_skip = PackedByteArray({speech_skip})\n", quoted(config.path.as_str()), config.reset_parts.is_some()).as_bytes())?;
     }
     Ok(format!("res://{path}"))
 }
@@ -856,7 +871,7 @@ pub(super) fn export_perso(
             perso.path
         ));
     }
-    project.diagnostic(format!("{}: native sampled poses; native translation tracks available; gameplay visibility overrides, root rotation, lip sync and complete AI control remain unsupported",perso.path));
+    project.diagnostic(format!("{}: native sampled poses; native translation tracks available; gameplay visibility overrides, root rotation and complete AI control remain unsupported",perso.path));
     Ok(())
 }
 

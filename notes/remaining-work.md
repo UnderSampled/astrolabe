@@ -101,7 +101,9 @@ is not a prerequisite.
    source reconstruction and native Godot animation export together, then
    compare bounded idle, movement and action sequences with MCP observations.
    Runtime channel visibility overrides remain a provisional comparison aid;
-   automatic gameplay-driven visibility, lip sync and root motion are incomplete.
+   automatic gameplay-driven visibility and root motion are incomplete. Lip
+   sync for dialogue voices (0041e4c0) is implemented for item voices
+   (2026-11-16); answer voices and the Data3D+1a8 offset writer are not.
 5. **Finish scene audio coverage.** Resolve remaining ambient emitters,
    propagation/routing and source context beyond the tested animation sound
    programs. Use native audio resources and scene players with converted event

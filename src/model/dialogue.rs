@@ -19,6 +19,26 @@ pub struct Dialogue {
     /// the ordinary single-answer item, whose callback is `completion`.
     #[serde(default)]
     pub answers: Vec<DialogueAnswer>,
+    /// The voice's speech animation (lip sync), when its record lists channels.
+    #[serde(default)]
+    pub speech_animation: Option<SpeechAnimation>,
+}
+/// Speech record lip-sync timeline (0041e4c0). While the voice plays, each
+/// listed channel shows the object whose three code bytes best match the code
+/// at `index = (position * 1/65536 - offset) * rate`; the position is the
+/// voice's playback time in 16.16 seconds (`(frame_limit + 1) / rate` matches
+/// every Manoir voice's length within 0.2 s). Code 0x0c keeps the keyed object;
+/// an index past `frame_limit` ends the animation.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SpeechAnimation {
+    /// Record+4, low byte only: timeline entries per second.
+    pub rate: u8,
+    /// Record+0, compared signed.
+    pub frame_limit: i32,
+    /// Record+0x14, count at record+0x1e: channels the timeline drives.
+    pub channels: Vec<u8>,
+    /// Record+8: one code triple per timeline index, `frame_limit + 1` of them.
+    pub codes: Vec<[u8; 3]>,
 }
 
 /// One drawn choice: its own text rows, the owner's normal behavior stored as

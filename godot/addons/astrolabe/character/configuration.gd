@@ -4,6 +4,10 @@ extends Resource
 @export var payload_order: PackedInt32Array = PackedInt32Array()
 @export var has_reset_payloads: bool = false
 @export var restored: bool = false
+## Speech animation codes (object entry bytes +0e..+10), three per original
+## slot, and the entries the speech selector skips (+0c kind word ffff).
+@export var speech_codes: PackedByteArray = PackedByteArray()
+@export var speech_skip: PackedByteArray = PackedByteArray()
 
 func swap_slots(first: int, second: int) -> bool:
     # 00541178 subtracts one; 00461860 narrows each result to unsigned short.

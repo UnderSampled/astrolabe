@@ -476,6 +476,10 @@ impl ItemDecoder<'_> {
             }
         }
         let voice = self.voice(s.pointer(item, 48)?)?;
+        let speech_animation = match s.pointer(item, 48)? {
+            Some(record) if voice.is_some() => self.speech_animation(record)?,
+            _ => None,
+        };
         // Style 5 pages at six rows, null padding included (dialogue_item.gd):
         // pickup messages such as potion_bleue run to two pages.
         if h.box_style == 5
@@ -517,9 +521,42 @@ impl ItemDecoder<'_> {
             completion: callback,
             presentation: Some(self.presentation.clone()),
             answers,
+            speech_animation,
         };
         value.validate()?;
         Ok(ItemImport::Supported(Box::new(value)))
+    }
+
+    /// The speech record's lip-sync fields (0041e4c0, getters 0041e2c0/0041e2d0).
+    fn speech_animation(&self, record: Address) -> Result<Option<SpeechAnimation>> {
+        let s = self.source;
+        let head = s.bytes(record, 0x20)?;
+        let frame_limit = i32::from_le_bytes(head[0..4].try_into()?);
+        let rate = head[4];
+        let count = usize::from(head[0x1e]);
+        ensure!(
+            count <= 10,
+            "speech record lists {count} channels in a 10-byte list"
+        );
+        if count == 0 || frame_limit < 0 {
+            return Ok(None);
+        }
+        let channels = head[0x14..0x14 + count].to_vec();
+        let Some(table) = s.pointer(record, 8)? else {
+            return Ok(None);
+        };
+        let entries = usize::try_from(frame_limit)? + 1;
+        let codes = s
+            .bytes(table, entries * 3)?
+            .chunks_exact(3)
+            .map(|c| [c[0], c[1], c[2]])
+            .collect();
+        Ok(Some(SpeechAnimation {
+            rate,
+            frame_limit,
+            channels,
+            codes,
+        }))
     }
 
     fn voice(&self, sound: Option<Address>) -> Result<Option<SoundEventLink>> {

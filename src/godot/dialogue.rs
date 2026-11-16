@@ -128,8 +128,26 @@ pub(super) fn export(
     } else {
         ""
     };
+    // Speech animation (0041e4c0): plain native arrays read by character.gd.
+    let speech_animation = value
+        .speech_animation
+        .as_ref()
+        .filter(|_| voice.is_some())
+        .map(|a| {
+            let join = |bytes: &mut dyn Iterator<Item = u8>| {
+                bytes.map(|b| b.to_string()).collect::<Vec<_>>().join(", ")
+            };
+            format!(
+                "speech_rate = {}\nspeech_frame_limit = {}\nspeech_channels = PackedByteArray({})\nspeech_codes = PackedByteArray({})\n",
+                a.rate,
+                a.frame_limit,
+                join(&mut a.channels.iter().copied()),
+                join(&mut a.codes.iter().flatten().copied())
+            )
+        })
+        .unwrap_or_default();
     let text = format!(
-        "[gd_resource type=\"Resource\" load_steps={} format=3]\n[ext_resource type=\"Script\" path=\"res://addons/astrolabe/ui/dialogue_item.gd\" id=\"item\"]\n[ext_resource type=\"Script\" path=\"res://addons/astrolabe/ui/dialogue_line.gd\" id=\"line\"]\n[ext_resource type=\"Script\" path=\"res://addons/astrolabe/ui/dialogue_span.gd\" id=\"span\"]\n[ext_resource type=\"Script\" path=\"res://addons/astrolabe/ui/dialogue_answer.gd\" id=\"answer\"]\n[ext_resource type=\"Translation\" path={} id=\"translation\"]\n{voice_ext}{presentation_ext}{voices}\n{resources}\n[resource]\nscript = ExtResource(\"item\")\nidentity = {}\nlocale = {}\ntranslation = ExtResource(\"translation\")\nbox = {}\nlines = Array[Resource]([{}])\nowner_identity = {}\ncompletion_model = {}\ncompletion_normal = {}\nanswers = Array[Resource]([{}])\n{presentation_value}{}",
+        "[gd_resource type=\"Resource\" load_steps={} format=3]\n[ext_resource type=\"Script\" path=\"res://addons/astrolabe/ui/dialogue_item.gd\" id=\"item\"]\n[ext_resource type=\"Script\" path=\"res://addons/astrolabe/ui/dialogue_line.gd\" id=\"line\"]\n[ext_resource type=\"Script\" path=\"res://addons/astrolabe/ui/dialogue_span.gd\" id=\"span\"]\n[ext_resource type=\"Script\" path=\"res://addons/astrolabe/ui/dialogue_answer.gd\" id=\"answer\"]\n[ext_resource type=\"Translation\" path={} id=\"translation\"]\n{voice_ext}{presentation_ext}{voices}\n{resources}\n[resource]\nscript = ExtResource(\"item\")\nidentity = {}\nlocale = {}\ntranslation = ExtResource(\"translation\")\nbox = {}\nlines = Array[Resource]([{}])\nowner_identity = {}\ncompletion_model = {}\ncompletion_normal = {}\nanswers = Array[Resource]([{}])\n{presentation_value}{}{speech_animation}",
         count + 6 + usize::from(voice.is_some()) + usize::from(presentation.is_some()),
         quoted(&format!("res://{translation}")),
         quoted(&value.name),
