@@ -186,7 +186,7 @@ func run() -> int:
         window.add_child(marked)
         var caption := Label.new()
         caption.position = Vector2(size * MODES.size() + 8, 4)
-        caption.text = "orange: where the two tweens draw differently"
+        caption.text = "orange: where the two panels draw differently"
         caption.add_theme_font_size_override("font_size", 13)
         window.add_child(caption)
     if not experiment_bounds.is_empty():
@@ -271,6 +271,10 @@ func run() -> int:
         camera.make_current()
         cameras[mode] = camera
 
+    var pair_stats := []
+    # As encoded by run.sh (60 fps): playback speed relative to the game.
+    var speed := 60.0 / (float(substeps) * maxf(fps, 1.0))
+    var speed_note := "" if is_equal_approx(speed, 1.0) else ("   %s (native samples, %d per source frame, 60 fps)" % ["QUARTER SPEED, 4x slower" if is_equal_approx(speed, 0.25) else "%.2gx speed" % speed, substeps])
     var report := {
         "rig": key, "family": rig.family, "clip": clip, "fps": fps, "frames": frames, "substeps": substeps, "size": size,
         "classic_scene": classic_path, "alternate_scene": alternate_path, "clips_played": names,
@@ -287,7 +291,7 @@ func run() -> int:
                 var time: float = minf(times[frame] + (float(step) / float(substeps)) / maxf(fps, 1.0), classic_animation.length - 0.000001)
                 for mode in MODES:
                     (players[mode] as AnimationPlayer).seek(time, true, true)
-                counter.text = "%s  source frame %d + %d/%d" % [clip, frame, step, substeps]
+                counter.text = "%s  source frame %d + %d/%d%s" % [clip, frame, step, substeps, speed_note]
                 if follow:
                     var box := Lib.drawn_bounds(actors[MODES[MODES.size() - 1]], only) if follow_aim == "drawn" else mesh_bounds(actors[MODES[MODES.size() - 1]], only)
                     if box.size != Vector3.ZERO:
@@ -320,11 +324,25 @@ func run() -> int:
                         var smooth_difference := image_difference(classic_image, smooth_image)
                         accumulate(report.smooth_vs_classic_at_source_frames, smooth_difference)
                         report.per_frame.append({"frame": frame, "morph_differing_pixels": difference.differing_pixels, "smooth_differing_pixels": smooth_difference.differing_pixels, "drawn_pixels": difference.drawn_pixels})
+                if difference_of.size() == 2 and loop == 0:
+                    # Rendered regression: pixels the two panels draw differently.
+                    var first_image := (views[difference_of[0]] as SubViewport).get_texture().get_image()
+                    var second_image := (views[difference_of[1]] as SubViewport).get_texture().get_image()
+                    var counts := differing_pixels(first_image, second_image, [0.0, 8.0 / 255.0, 32.0 / 255.0])
+                    pair_stats.append({"frame": frame, "step": step, "any": counts[0], "over_8": counts[1], "over_32": counts[2]})
                 if write_frames:
                     var composite := window.get_texture().get_image()
                     composite.save_png("%s/frame_%04d.png" % [out, index])
                 index += 1
     report.frames_written = index
+    if difference_of.size() == 2:
+        var worst := {"any": 0, "over_8": 0, "over_32": 0}
+        for item in pair_stats:
+            for field in worst: worst[field] = maxi(worst[field], item[field])
+        var file := FileAccess.open(out + "-difference.json", FileAccess.WRITE)
+        file.store_string(JSON.stringify({"rig": key, "clip": clip, "panels": difference_of, "unshaded": unshaded, "samples": pair_stats.size(), "worst": worst, "per_sample": pair_stats}, " "))
+        file.close()
+        print("render difference %s %s %s: %d samples, worst differing pixels %s" % [key, clip, ",".join(difference_of), pair_stats.size(), JSON.stringify(worst)])
     report["experiment_bounds"] = experiment_bounds
     if MODES == ["classic", "morph", "smooth"]: Lib.write_json("res://report/render-%s-%s%s%s.json" % [key, clip, "-unshaded" if unshaded else "", "-experiment-" + experiment_bounds if not experiment_bounds.is_empty() else ""], report)
     print("render %s %s: %d frames, classic-vs-morph at source frames %d/%d identical (max diff %s), between frames %d/%d identical; smooth identical at %d/%d source frames" % [
@@ -382,6 +400,21 @@ func image_difference(a: Image, b: Image) -> Dictionary:
             worst = maxi(worst, delta)
         if data_a[offset] != background[0] or data_a[offset + 1] != background[1] or data_a[offset + 2] != background[2]: drawn += 1
     return {"differing_pixels": differing, "max_channel_difference": float(worst) / 255.0, "drawn_pixels": drawn}
+
+## Pixels whose largest channel difference exceeds each threshold.
+func differing_pixels(a: Image, b: Image, thresholds: Array) -> Array:
+    var data_a := a.get_data()
+    var data_b := b.get_data()
+    var stride := data_a.size() / (a.get_width() * a.get_height())
+    var counts := []
+    for t in thresholds: counts.append(0)
+    for pixel in a.get_width() * a.get_height():
+        var offset := pixel * stride
+        var delta := 0
+        for channel in 3: delta = maxi(delta, absi(int(data_a[offset + channel]) - int(data_b[offset + channel])))
+        for k in thresholds.size():
+            if float(delta) / 255.0 > thresholds[k]: counts[k] += 1
+    return counts
 
 func difference_image(a: Image, b: Image) -> Image:
     var out := Image.create(a.get_width(), a.get_height(), false, Image.FORMAT_RGB8)

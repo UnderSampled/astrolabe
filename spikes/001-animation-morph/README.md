@@ -11,7 +11,7 @@ stepped frames stay the default.**
 | Do user edits survive regeneration? | **Validated.** User-owned scenes, materials and clips keep their bytes and their effect; an override whose base lost what it uses is refused, never repaired. |
 | Can Original/Remaster be switched at runtime? | **Validated in the preview**, with the alternates at their own paths. A same-path resource pack is a one-way, load-time choice. |
 | Stand-up stutter (UnderSampled, 2026-11-15) | **Two causes found and fixed:** the close-up camera snapped at every source frame (a capture fault), and the part transforms shrank through large turns (an animation fault; now rigid, parent-relative). Morph and transform compose correctly; what remains is listed [below](#the-stand-up-stutter). |
-| Can the forest of part meshes become one native, editable skinned character? | **Mostly, as a preview asset** for the four actors: one `Skeleton3D` built from the known channel transforms and two merged, rigidly skinned meshes put every vertex, UV, colour and material where the original does at every source frame of every clip, and tween like the per-part tween. **Open defect:** rendered, Hype's overlapping face layers draw in the wrong order. Normals of stretched keys are Godot's skinned approximation. Not wired into the game. [Details](#the-merged-skinned-asset). |
+| Can the forest of part meshes become one native, editable skinned character? | **Validated as a preview asset** for the four actors, with stated limits: one `Skeleton3D` from the known channel transforms drives two merged, rigidly skinned meshes (blend shapes kept), sprites on bone attachments, and exact-normal copies shown only on stretched keys. Every source frame of every clip matches the original in vertices and in rendered pixels (worst 4 px over 8/255), and the tween matches the per-part tween. Frame-mesh variants are still switched, now by leaf bones; draw calls rose (75 against 25 for Hype). Not wired into the game. [Details](#the-merged-skinned-asset). |
 | Is this a resource improvement? | **Not shown.** The alternates sit beside the original frames; the merged asset's own cost is measured [below](#cost). |
 | Skeletal fitting (stretch) | **Not attempted.** No bones or weights are inferred; the merged asset reuses the source's own channel transforms, one rigid bone per part. |
 
@@ -59,7 +59,7 @@ private, not in Git):
 | `hype-standup-whole-fixed-camera-slow4x.mp4` (and `-normal.mp4`) | **The stand-up fix.** Hype `state_361` from the landing (frame 96) to the end, one fixed camera, 4x slower (12 native samples per source frame at 60 fps). Original, the tween before this fix (final-run-2) and the tween now |
 | `hype-standup-legs-slow4x.mp4` (and `-normal.mp4`) | The upper legs from frame 101. Left: the reported capture (final-run-2 tween, camera re-aimed at mesh AABBs every sample). Then, under one fixed camera: the original, the tween now on the separate parts, and the tween on the merged skinned asset |
 | `hype-merged-asset-whole-slow4x.mp4` (and `-normal.mp4`) | **The merged skinned asset.** Original, the tween on the separate parts, and the tween on the merged skinned scene, same clip time and camera |
-| `hype-merged-asset-original-frames.mp4` | The merged asset with the original stepped frames against the original, one sample per source frame, and in orange where they draw differently: the face layers (open defect) |
+| `hype-merged-asset-original-frames.mp4` | The merged asset with the original stepped frames against the original, one sample per source frame, and in orange where they draw differently (nothing visible since the sprite fix) |
 | `hype-tween-before-vs-now-arm-slow.mp4`, `…-legs-slow.mp4` | **The proof of the fix.** Hype `state_361`, close on one arm (channel 18) and on the upper legs (channels 22, 23), 1/4 speed. Four panels: original, the first tween design, the tween now, and in orange where the two tweens draw differently |
 | `hype-tween-before-vs-now-arm-realtime-60fps.mp4`, `…-legs-realtime-60fps.mp4` | The same close-ups at normal speed, 60 Hz, two loops |
 | `hype-tween-before-vs-now-limbs-{slow,realtime-60fps}.mp4`, `…-whole-{slow,realtime-60fps}.mp4` | The same four panels with all four limb parts in view, and the whole actor |
@@ -287,85 +287,97 @@ approximation or a non-bone track there.
 
 UnderSampled: merging compatible parts is the point of this exercise, as one
 skeleton driving bones that replace the parts and their transforms. `run.sh
-skin` (`godot/skin.gd`) writes it beside the morph alternates, from the
-**known** channel transforms and part meshes: no bone is inferred and no weight
-is fitted.
+skin` (`godot/skin.gd`) writes a standalone scene per actor beside the morph
+alternates, from the **known** channel transforms and part meshes: no bone is
+inferred and no weight is fitted.
 
-| | Accepted actor (Hype) | Merged skinned scene (Hype) |
-| --- | --- | --- |
-| Mesh instances | 239 (part payloads under 101 channel nodes) | 2: `Body` (frame meshes without a transition, 70 surfaces) and `Morphs` (frame meshes with transition shapes, 4 surfaces, 236 shapes) |
-| Motion | one Transform3D track per channel | one `Skeleton3D`, 351 bones: a bone per channel (101), a "shape" bone where a key is sheared (67), a leaf bone per frame mesh (183) |
-| Which frame mesh shows | `active_part` per channel | the leaf bone's scale: 1 shown, 0 hidden, stepped at the source frame |
-| Geometry | 183 frame meshes, part-local | 8,703 vertices in bind space (the scene's rest pose), every vertex 100% on its leaf bone; same materials, UVs, colours and custom data |
+What the Hype scene holds (`…/hype__1670a51e/52fee926d907/skinned/`):
+
+| Piece | What it is |
+| --- | --- |
+| `Skeleton` (`Skeleton3D`, 351 bones) | a bone per source channel (101) in the source parent hierarchy where it holds (42 keep a parent, 59 are roots); a "shape" child (67) where a key's stretch is sheared, so `R·U·D·Uᵀ` is exact with native rotation and scale; a leaf bone (183) per frame mesh, scale 1 shown and 0 hidden |
+| `Body` (skinned `MeshInstance3D`) | the 122 frame meshes without a transition, merged: one surface per material (70), every vertex 100% on its leaf bone, in bind space |
+| `Morphs` (skinned `MeshInstance3D`) | the 61 frame meshes with transition shapes, merged (4 surfaces) with 236 native blend shapes in bind space |
+| `skinned`, `skinned_smooth` (two `AnimationLibrary`) | per clip: position, rotation and scale tracks on the bones, the leaf bones' stepped scale tracks, and in the tween library the blend-shape tracks of `Morphs` (107 in `state_361`, 42,013 in all) |
+| 148 stretch copies (hidden `MeshInstance3D` on `BoneAttachment3D`s) | see Normals below |
+| 27 sprite views (on `BoneAttachment3D`s) | the source's camera-facing sprites, including Hype's face (below) |
+
+So morph deformation survives as editable blend shapes and tracks on the
+merged mesh, alongside skinning. What it does not remove is frame switching:
+42 of Hype's 62 drawing channels show more than one frame mesh, and 5,823 of
+the 8,703 merged vertices (67%) belong to frame meshes other than each
+channel's largest. Those variants differ in UVs, triangles, point count or
+material, which a blend shape cannot carry, so they stay separate geometry
+inside the merged mesh, switched by the 183 leaf bones at the source frame.
 
 How it is built:
 
 - **Bones from known transforms.** A channel's bone hangs under the source
-  parent the channel has most often in the clips' own hierarchy tables, kept
-  only where that parent is keyed, and still or tweened, wherever the channel
-  tweens (42 of Hype's 101 channels keep a parent; 59 are roots, many because
-  the source itself roots them in most frames). Its pose is the local transform `parent⁻¹ ·
-  channel` split into position, rotation and per-axis scale. A key whose
-  stretch is sheared (`S = U D Uᵀ`) is exact as bone (rotation `R U`, scale
-  `D`) with a shape child (rotation `Uᵀ`).
-- **Frame meshes as leaf bones.** A change of UVs, triangles, point count or
-  material between two frame meshes is still a change of which geometry is
-  drawn at the source frame, so nothing is forced into one topology. A
-  transition (points that move) is a blend shape of the merged `Morphs` mesh,
-  in bind space, keyed like the per-part tween.
-- **Clips.** `skinned` holds the original stepped frames (nearest keys).
-  `skinned_smooth` interpolates bone poses natively (position and scale
-  linear, rotation slerp), parent-relative. Because the source hierarchy
-  differs between clips (Hype's ch22 is a root in 5,782 frames and a child of
-  ch0 in 656; its hand ch29 is under ch21 in 3,418 and ch19 in 3,030), each
-  bone is also keyed at the per-part tween's curve sub-keys (and, under a
-  shape bone, at eighths of each tweened interval), so the native in-between
-  follows the verified curve. Source-frame keys are decomposed exactly; only
-  those derived keys may choose, inside a nearly uniform stretch, the axes
-  nearest the previous key.
-- **No fallbacks were needed** in the four actors. The generator keeps a
-  separate mesh on a `BoneAttachment3D` of the same skeleton where a merge
-  would be wrong (`--strict-normals` uses this for stretched parts; a
-  transition part that draws several meshes would also use it).
-- **Not merged:** the drop-shadow stand-in (a runtime helper, not source
-  geometry), and the restored-configuration parts (`reset_part_*`), which
-  `character.gd` swaps at runtime.
+  parent the channel has most often in the clips' hierarchy tables, kept only
+  where that parent is keyed, and still or tweened, wherever the channel
+  tweens. Its pose is the local transform `parent⁻¹ · channel` split into
+  position, rotation and per-axis scale (plus the shape child for shear).
+- **Clips.** `skinned` holds the original stepped frames. `skinned_smooth`
+  interpolates bone poses natively (position and scale linear, rotation
+  slerp), parent-relative. The source hierarchy differs between clips (Hype's
+  ch22 is a root in 5,782 frames and a child of ch0 in 656), so each bone is
+  also keyed at the per-part tween's curve sub-keys (and, under a shape bone,
+  at eighths of each tweened interval). Source-frame keys are decomposed
+  exactly; only derived keys may choose, inside a nearly uniform stretch, the
+  axes nearest the previous key.
+- **Sprites are not merged.** Godot orients a billboard per mesh instance, so
+  a camera-facing quad cannot live inside a skinned mesh. Each sprite (with
+  its `sprite.gd` views) is copied onto a `BoneAttachment3D` of its channel's
+  bone and shown by a stepped `visible` track. Hype's face is one: the first
+  version of this asset dropped all sprites as "runtime helpers", which is
+  what made its face render wrong (the helmet's interior showed through). The
+  vertex checks skipped the same nodes and could not see it.
+- **Normals.** Godot skins a normal with the bone matrix itself, not its
+  inverse transpose, so merged geometry is lit exactly only on keys where the
+  skin matrix scales every direction alike. 2% of Hype's keys stretch a part
+  unevenly (squash-and-stretch clips such as `state_160`, up to 22× against
+  the rest pose; effect quads). A frame mesh whose channel does that is
+  merged and also kept as a separate copy on its channel's bone: a stepped
+  `visible` track shows the copy and the leaf bone hides the merged geometry
+  on exactly those keys (and the tween intervals touching them), where Godot
+  lights an ordinary instance with the proper normal matrix. This is the
+  default; `skin.gd --merge-stretched` drops the copies (2 merged meshes plus
+  the sprites) and accepts approximate lighting on the stretched keys.
+- **Not merged:** the drop-shadow stand-in and the restored-configuration
+  parts (`reset_part_*`), which `character.gd` adds and swaps at runtime.
 
-**Checks** (`run.sh verify-skin`, CPU skinning as Godot does it: bone global
-pose × bind × vertex; normals by the same matrix):
+**Vertex-level checks** (`run.sh verify-skin`: CPU skinning as Godot does it,
+bone global pose × bind × vertex, normals by the same matrix; copies and
+sprites through their bone and node transforms, normals by the inverse
+transpose):
 
-| Actor | Mesh instances before → after | Bones (channel / shape / leaf) | Merged vertices, surfaces, shapes | Source frames checked | Mismatches (shown parts, positions, UVs, colours, materials) | Max position error | Normals on stretched keys | Tween vs per-part tween (max) |
+| Actor | Mesh instances before → after | Bones (channel / shape / leaf) | Merged: vertices, surfaces, shapes | Stretch copies, sprite nodes | Source frames checked | Mismatches (parts shown, positions, normals, UVs, colours, materials, sprites) | Max position / normal error | Tween vs per-part tween |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Hype | 239 → 2 | 351 (101 / 67 / 183) | 8,703, 70+4, 236 | 389 clips, 7,095 frames, 10,963,659 vertices | 0, 0, 0, 0, 0 | 0.147 mm | 578,711 of 1,310,031 beyond 1°, max 66° | 1.5 mm |
-| Gogood | 336 → 2 | 145 (45 / 36 / 64) | 4,038, 21+7, 105 | 58 clips, 1,625 frames, 1,685,304 vertices | 0, 0, 0, 0, 0 | 0.039 mm | 116,538 of 206,673 beyond 1°, max 60° | 3.1 mm |
-| Pigeon | 23 → 2 | 47 (15 / 10 / 22) | 588, 5+1, 15 | 31 clips, 340 frames, 42,780 vertices | 0, 0, 0, 0, 0 | 0.005 mm | 511 of 2,070 beyond 1°, max 33° | 1.9 mm |
-| Crow | 18 → 2 | 44 (16 / 11 / 17) | 312, 7+1, 5 | 30 clips, 272 frames, 34,176 vertices | 0, 0, 0, 0, 0 | 0.007 mm | 850 of 1,806 beyond 1°, max 33° | 0.4 mm |
+| Hype | 239 → 177 (2 merged) | 351 (101 / 67 / 183) | 8,703, 70+4, 236 | 148, 27 | 389 clips, 7,095 frames, 10,963,659 vertices, 7,667 sprite views | 0 of each | 0.15 mm / 0.6° | 1.5 mm |
+| Gogood | 336 → 199 (2 merged) | 145 (45 / 36 / 64) | 4,038, 21+7, 105 | 62, 135 | 58 clips, 1,625 frames, 1,685,304 vertices, 2,258 sprite views | 0 of each | 0.04 mm / 0.6° | 3.1 mm |
+| Pigeon | 23 → 24 (2 merged) | 47 (15 / 10 / 22) | 588, 5+1, 15 | 22, 0 | 31 clips, 340 frames, 42,780 vertices, 0 sprite views | 0 of each | 0.00 mm / 0.5° | 1.9 mm |
+| Crow | 18 → 18 (2 merged) | 44 (16 / 11 / 17) | 312, 7+1, 5 | 16, 0 | 30 clips, 272 frames, 34,176 vertices, 0 sprite views | 0 of each | 0.01 mm / 0.4° | 0.4 mm |
 
-The between-frames column samples ¼, ½ and ¾ of every interval of the six
-clips with the most tweened changes and Hype's `state_361` (1,548 samples for
-Hype). "Mismatches" is per checked frame or vertex; tolerances are 0.5 mm and
-1° (where the skin matrix is conformal). Mesh instances "before" count every
-`MeshInstance3D` of the accepted actor scene.
+Mesh instances count every `MeshInstance3D` in the scene; the stretch copies
+are hidden except on stretched keys. The tween column samples ¼, ½ and ¾ of
+every interval of the six clips with the most tweened changes plus Hype's
+`state_361`. Tolerances: 0.5 mm, 1°.
 
-**Rendered at source frames: an open defect.** `hype-merged-asset-original-frames.mp4`
-(one sample per source frame, orange where the merged asset draws different
-pixels from the original) shows Hype's face region differing while the rest
-of the body matches. The face is several overlapping layers (face, eyes,
-visor) with alpha-scissor materials at nearly the same depth; as separate
-instances they resolve by the renderer's draw order of instances, inside one
-merged mesh by the order of its surfaces, and a different layer wins. The
-vertex-level check above cannot see draw order. Candidate fixes, not tried:
-order the merged surfaces to match the original's layering, give the layers
-a depth offset or render priority, or keep the face layers in their own mesh.
+**Rendered checks** (`run.sh render-check`: the merged scene and the reference
+drawn by Godot at the same time, camera and light; pixels whose largest
+channel differs by more than 8/255):
 
-Normals: Godot skins a normal with the bone matrix itself, not its inverse
-transpose. Where the skin matrix scales every direction alike, the merged
-normals match (max 0.6°). On keys that stretch a part unevenly (2% of Hype's
-keys: squash-and-stretch clips such as `state_160`, up to 22× against the rest
-pose, and effect quads), the merged normals are Godot's approximation:
-578,711 of Hype's 1,310,031 such vertex checks differ by more than 1°, up to
-66°. Positions are unaffected. `skin.gd --strict-normals` trades merging for
-exact normals there (148 of Hype's 183 frame meshes would then stay separate).
+| Comparison | Samples | Worst frame |
+| --- | ---: | ---: |
+| Hype `state_361` frames 96 to 130, merged vs original, lit | 35 | 1 px |
+| The same, unshaded | 35 | 1 px |
+| Hype `state_160` (squash, up to 22×), merged vs original, lit | 10 | 4 px (62 px with `--merge-stretched`) |
+| Gogood `state_29` (135 sprite views in the actor), merged vs original, lit | 167 | 4 px |
+| Hype `state_361` frames 96 to 130 at quarter frames, merged tween vs per-part tween | 140 | 7 px |
+
+Before this round the same stand-up comparison showed Hype's face region in
+orange (`samples/hype-merged-original-frames-check.png`); the squash
+before/after is `samples/merged-normals-state_160-f3-before-top-now-bottom.png`.
 
 **Native editing** (`run.sh edit-skin`): a user scene inheriting the merged
 scene, saved by one process under `overrides/animation-morph/skinned/`, with a
@@ -374,8 +386,7 @@ fresh process: 6 of 6 checks pass (it references the generated meshes rather
 than copies, carries both edits, leaves other bones alone, has the generated
 libraries and plays them). The generator then re-ran on the same inputs: the
 merged asset is byte-identical, the user scene untouched, and the 6 checks pass
-again. (The per-part alternates' own override and regeneration demo is in
-[User edits and regeneration](#user-edits-and-regeneration).)
+again.
 
 ## What "faithful" is
 
@@ -447,7 +458,7 @@ $R skin         # the merged skinned asset (skeleton, two merged meshes, two lib
 $R guard-test
 # Proof
 $R verify; $R verify-tween; $R verify-skin; $R edit-skin; $R stutter
-$R render; $R render-stutter; $R render-merged; $R controls; $R cost
+$R render; $R render-stutter; $R render-merged; $R render-check; $R controls; $R cost
 $R edit-reload; $R pack-toggle; $R override-setup; $R override-demo
 $R check-base; $R summary
 ```
@@ -466,7 +477,10 @@ A full run from an empty output directory was done for the first design
 (`logs/final-run-2.log`). This round re-ran in place, on the final code:
 `correlate`, `convert`, `skin`, `cases`, `verify`, `verify-tween`,
 `verify-skin`, `edit-skin`, `stutter`, `override-demo`, `controls`, `cost`,
-`check-base`, `render-stutter`, `render-merged` and `summary`. Not re-run this
+`check-base`, `render-stutter`, `render-merged` and `summary`; after the
+sprite and normals fix (second Opus round): `skin`, `verify-skin`,
+`edit-skin`, `render-check`, `render-merged`, `render-stutter` and `cost`
+(the per-part steps above were unaffected and not repeated). Not re-run this
 round: `setup`, `rete`, `scan`, `facts` (inputs unchanged), and `render`,
 `render-before-after`, `guard-test`, `edit-reload`, `pack-toggle` and
 `override-setup` (their results above are final-run-2's).
@@ -636,11 +650,12 @@ cost of keeping both loaded.
 ## Cost
 
 Measured in fresh processes (`run.sh cost`, this round); this is not a
-saving. The merged scene draws every surface every frame, hidden frame meshes
-included (collapsed to a point by their leaf bone), so Hype's 70 materials
-cost 74 draw calls where the parts drew 25; merging surfaces that share a
-texture, or a texture atlas, would be the next step if draw calls matter.
-Its memory is mostly the two libraries (the tween keys the curve's sub-keys).
+saving. The merged scene draws every merged surface every frame, hidden frame
+meshes included (collapsed to a point by their leaf bone), plus the visible
+sprites and copies, so Hype draws 75 calls where the parts drew 25; merging
+surfaces that share a texture, or a texture atlas, would be the next step if
+draw calls matter. Its memory is mostly the two libraries (the tween keys the
+curve's sub-keys) and the hidden stretch copies.
 
 | | Hype original | Hype with alternates | Crow original | Crow with alternates |
 | --- | ---: | ---: | ---: | ---: |
@@ -652,12 +667,12 @@ Its memory is mostly the two libraries (the tween keys the curve's sub-keys).
 
 | Merged skinned scene | Hype | Crow |
 | --- | ---: | ---: |
-| Scene load | 2.9 s | 0.04 s |
-| Static memory | 320 MB | 4.8 MB |
-| Nodes | 5 | 5 |
-| One animation advance (stepped / tween) | 45 / 54 µs | 7 / 9 µs |
-| Draw calls per frame (original: 25 and 9) | 74 | 8 |
-| Primitives per frame (original: 438 and 40) | 2,901 | 104 |
+| Scene load | 4.9 s | 0.06 s |
+| Static memory | 373 MB | 5.4 MB |
+| Nodes | 369 | 37 |
+| One animation advance (stepped / tween) | 50 / 71 µs | 8 / 11 µs |
+| Draw calls per frame (original: 25 and 9) | 75 | 8.3 (mean; copies show on some frames) |
+| Primitives per frame (original: 438 and 40) | 2,903 | 104 |
 
 The merged scene carries no gameplay nodes, so its load and node figures are
 not like for like with the accepted actor.
@@ -685,11 +700,15 @@ Not done in this spike:
 - **Morphing a large fold.** A frame-mesh change is a linear point morph; at
   Hype's landing the legs' knee fold narrows the part to 74% for one interval.
   A deformation model (skeletal fitting) would be needed to do better.
-- **Stretched keys on the merged asset.** Godot skins normals with the bone
-  matrix, so on the 2% of keys that stretch a part unevenly its lighting is an
-  approximation (`skin.gd --strict-normals` keeps such parts separate instead).
-- **Merged asset face layering.** Overlapping face layers draw in another
-  order inside the merged mesh (see [the merged skinned asset](#the-merged-skinned-asset)).
+- **Merged asset: stretched keys need copies.** Godot skins normals with the
+  bone matrix, so exact lighting on the 2% of keys that stretch a part
+  unevenly comes from hidden per-part copies (148 for Hype), not from the
+  merged mesh.
+- **Merged asset: frame variants and draw calls.** Variants with other UVs,
+  triangles or materials stay separate geometry switched by leaf bones, and
+  every merged surface is drawn each frame, hidden variants collapsed (75
+  draw calls against 25 for Hype). Merging surfaces that share a texture, or
+  an atlas, would be the next step if draw calls matter.
 - **Merged asset in the game.** It has no contact areas, configuration banks
   (restored parts), AI visibility overrides or drop-shadow stand-in; each would
   need a channel-to-bone mapping in `character.gd`.
@@ -731,4 +750,4 @@ alternates per level on demand) before converting all levels.
 - **Reports.** `output/spikes/animation-morph/project/report/*.json`,
   `logs/summary.txt`, `logs/final-run-2.log` (the run before this round),
   `logs/opus-verify-run.log`, `logs/opus-skin-run.log` and
-  `logs/opus-final-chain.log` (this round).
+  `logs/opus-final-chain.log` and `logs/opus-round2-chain.log` (this round).

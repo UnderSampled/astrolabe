@@ -27,10 +27,11 @@ const SHAPE_STEPS := 8
 const ANISOTROPY := 1.01   # 1% uneven stretch: skinned normals within about 0.3 degrees
 # Godot skins normals with the bone matrix itself, not its inverse transpose,
 # so a merged part is lit exactly only while its channel keeps the rest pose's
-# metric (C^T C proportional to the rest's). By default every compatible part
-# is merged and the stretched keys' normals are measured (verify_skin);
-# --strict-normals keeps parts whose channel ever stretches unevenly separate.
-var strict_normals := false
+# metric (C^T C proportional to the rest's). By default a part whose channel
+# ever stretches unevenly stays a separate mesh instance on its bone, which
+# Godot lights with the proper normal matrix; --merge-stretched merges it
+# anyway (positions exact, lighting approximate on the stretched keys).
+var merge_stretched := false
 var dropped_shear := 0.0   # largest off-diagonal stretch dropped on a channel without a shape bone
 
 func _initialize() -> void:
@@ -44,7 +45,7 @@ func run() -> int:
     while i < args.size():
         if args[i] == "--rig":
             keys.append(args[i + 1]); i += 1
-        if args[i] == "--strict-normals": strict_normals = true
+        if args[i] == "--merge-stretched": merge_stretched = true
         i += 1
     var correlation: Dictionary = Lib.read_json("res://report/correlation.json")
     # Other rigs' entries of an earlier run stay; the converted ones are replaced.
@@ -213,9 +214,8 @@ func convert_rig(rig: Dictionary) -> Dictionary:
             var id: String = ("c%s_%s" % [channel, transition.id]) if transition != null else ("c%s_part_%d" % [channel, slot])
             if not candidate_index.has(id):
                 candidate_index[id] = candidates.size()
-                candidates.append({"id": id, "channel": channel, "slot": slot, "slots": [], "transition": transition, "items": []})
+                candidates.append({"id": id, "channel": channel, "slot": slot, "slots": [], "transition": transition, "items": [], "sprites": []})
             candidates[candidate_index[id]].slots.append(slot)
-    var helpers := {}
     for unit in candidates:
         var channel_node := channel_nodes[unit.channel] as Node3D
         channel_node.visible = true
@@ -225,8 +225,14 @@ func convert_rig(rig: Dictionary) -> Dictionary:
         for item in Lib.drawn_instances(actor, {unit.channel: true}):
             var instance := item.node as MeshInstance3D
             if not (instance.mesh is ArrayMesh):
-                # A runtime helper (the drop-shadow stand-in), not part geometry.
-                helpers["%s %s" % [unit.channel, instance.name]] = true
+                # A source sprite (sprite.gd views of camera-facing quads): Godot
+                # orients a billboard per mesh instance, so it cannot be merged.
+                var root_node: Node = instance
+                while root_node != null and not str(root_node.name).begins_with("Sprite_"): root_node = root_node.get_parent()
+                if root_node == null: return {"error": "unit %s draws a %s outside a sprite" % [unit.id, instance.mesh.get_class()], "summary": {}}
+                if not unit.sprites.any(func(entry): return entry.node == root_node):
+                    unit.sprites.append({"node": root_node, "name": "%s_sprite_%d" % [unit.id, unit.sprites.size()],
+                        "placement": to_channel * to_actor * (root_node as Node3D).global_transform})
                 continue
             var materials := []
             for surface in instance.mesh.get_surface_count(): materials.append(instance.get_active_material(surface))
@@ -239,14 +245,18 @@ func convert_rig(rig: Dictionary) -> Dictionary:
     var keys_total := 0
     for clip_name in clips:
         var clip: Dictionary = clips[clip_name]
+        clip["stretched"] = {}
         for channel in clip.composed:
+            var flags := []
             for frame in clip.frames:
                 var value := metric_anisotropy(clip.composed[channel][frame], rest[channel])
+                flags.append(value > ANISOTROPY)
                 keys_total += 1
                 if value > ANISOTROPY:
                     stretched_keys += 1
                     stretch_clips[clip_name] = maxf(float(stretch_clips.get(clip_name, 1.0)), value)
                 anisotropy[channel] = maxf(float(anisotropy.get(channel, 1.0)), value)
+            clip.stretched[channel] = flags
     var rest_stretch := {}
     for channel in rest:
         var own := metric_anisotropy(rest[channel], Transform3D())
@@ -255,11 +265,13 @@ func convert_rig(rig: Dictionary) -> Dictionary:
     var unit_of := {}
     var fallback_reasons := {}
     for unit in candidates:
-        if unit.items.is_empty(): continue
+        if unit.items.is_empty() and unit.sprites.is_empty(): continue
         var reason := ""
-        if strict_normals and float(anisotropy.get(unit.channel, 1.0)) > ANISOTROPY:
-            reason = "channel stretches unevenly (up to %.3f against its rest pose)" % float(anisotropy[unit.channel])
-        elif unit.items.size() > 1 and unit.transition != null:
+        # A part whose channel stretches unevenly on some keys is merged, and
+        # also kept as a separate copy on its bone that is shown instead on
+        # exactly those keys (and the tween intervals touching them).
+        unit["stretch_copy"] = not merge_stretched and not unit.items.is_empty() and float(anisotropy.get(unit.channel, 1.0)) > ANISOTROPY
+        if unit.items.size() > 1 and unit.transition != null:
             reason = "transition part draws more than one mesh"
         unit["fallback"] = reason
         if reason != "": fallback_reasons[unit.id] = reason
@@ -290,6 +302,7 @@ func convert_rig(rig: Dictionary) -> Dictionary:
             skeleton.set_bone_rest(shape, Transform3D(Basis(pose.shape), Vector3.ZERO))
             final_bone[channel] = shape
     for unit in units:
+        if unit.items.is_empty(): continue  # sprites only: they hang on the channel's bone
         unit["bone"] = skeleton.add_bone(unit.id)
         skeleton.set_bone_parent(unit.bone, final_bone[unit.channel])
         skeleton.set_bone_rest(unit.bone, Transform3D())
@@ -300,7 +313,7 @@ func convert_rig(rig: Dictionary) -> Dictionary:
     var body := MeshBuilder.new()
     var morphs := MeshBuilder.new()
     for unit in units:
-        if unit.fallback != "": continue
+        if unit.fallback != "" or unit.items.is_empty(): continue
         var bind := skin.get_bind_count()
         skin.add_named_bind(unit.id, (rest[unit.channel] as Transform3D).affine_inverse())
         var builder := morphs if unit.transition != null else body
@@ -313,8 +326,9 @@ func convert_rig(rig: Dictionary) -> Dictionary:
                         shapes.append({"name": "%s_%s" % [unit.id, shape.name], "arrays": target_arrays(shape, surface)})
                 builder.add(unit.id, bind, item.materials[surface], (item.mesh as ArrayMesh).surface_get_arrays(surface), placement, shapes)
 
-    var summary := {"bones": skeleton.get_bone_count(), "channel_bones": channel_nodes.size(), "shape_bones": sheared.size(), "leaf_bones": units.size(),
-        "root_channels": 0, "units_merged_body": body.units.size(), "units_merged_morphs": morphs.units.size(), "units_fallback": fallback_reasons.size(),
+    var summary := {"bones": skeleton.get_bone_count(), "channel_bones": channel_nodes.size(), "shape_bones": sheared.size(), "leaf_bones": units.filter(func(u): return not u.items.is_empty()).size(),
+        "sprite_only_units": units.filter(func(u): return u.items.is_empty()).size(),
+        "root_channels": 0, "units_with_stretch_copy": units.filter(func(u): return u.stretch_copy).size(), "units_merged_body": body.units.size(), "units_merged_morphs": morphs.units.size(), "units_fallback": fallback_reasons.size(),
         "body_surfaces": body.surfaces.size(), "morph_surfaces": morphs.surfaces.size(), "morph_shapes": morphs.shape_names.size(),
         "merged_vertices": body.vertex_count() + morphs.vertex_count(), "clips_stepped": 0, "clips_smooth": 0, "dropped_shear": 0.0}
     for channel in parent_of:
@@ -343,7 +357,8 @@ func convert_rig(rig: Dictionary) -> Dictionary:
     root.name = "%s_skinned" % actor.name
     root.set_meta("source_scene", classic_path)
     root.set_meta("rig", rig.key)
-    root.set_meta("units", units.map(func(u): return {"id": u.id, "channel": u.channel, "slots": u.slots, "morph": u.transition != null, "fallback": u.fallback}))
+    root.set_meta("units", units.map(func(u): return {"id": u.id, "channel": u.channel, "slots": u.slots, "morph": u.transition != null, "fallback": u.fallback,
+        "merged": u.fallback == "" and not u.items.is_empty(), "stretch_copy": u.stretch_copy, "sprites": u.sprites.map(func(e): return e.name)}))
     root.add_child(skeleton)
     skeleton.owner = root
     var paths := {"body": out + "/body.mesh.res", "morphs": out + "/morphs.mesh.res", "skin": out + "/skin.tres",
@@ -362,10 +377,11 @@ func convert_rig(rig: Dictionary) -> Dictionary:
     # Fallbacks: the accepted part meshes (or the transition mesh) on the same
     # skeleton, each on its frame mesh's bone; shown by a stepped visible track.
     for unit in units:
-        if unit.fallback == "": continue
+        if unit.fallback == "" and not unit.stretch_copy: continue
         var attachment := BoneAttachment3D.new()
         attachment.name = unit.id
-        attachment.bone_name = unit.id
+        # On the channel's bone: the leaf bone is scaled to 0 while the copy shows.
+        attachment.bone_name = skeleton.get_bone_name(final_bone[unit.channel])
         skeleton.add_child(attachment)
         attachment.owner = root
         for index in unit.items.size():
@@ -378,9 +394,28 @@ func convert_rig(rig: Dictionary) -> Dictionary:
             instance.layers = item.layers
             instance.cast_shadow = item.cast_shadow
             instance.visible = false
-            instance.set_meta("fallback_reason", unit.fallback)
+            instance.set_meta("fallback_reason", unit.fallback if unit.fallback != "" else "shown on keys where the channel stretches unevenly")
             attachment.add_child(instance)
             instance.owner = root
+    # Sprites: the accepted sprite nodes on their channel's bone.
+    var sprite_holders := {}
+    for unit in units:
+        for sprite in unit.sprites:
+            if not sprite_holders.has(unit.channel):
+                var holder := BoneAttachment3D.new()
+                holder.name = "sprites_c%s" % unit.channel
+                holder.bone_name = skeleton.get_bone_name(final_bone[unit.channel])
+                skeleton.add_child(holder)
+                holder.owner = root
+                sprite_holders[unit.channel] = holder
+            var copy := (sprite.node as Node3D).duplicate() as Node3D
+            copy.name = sprite.name
+            copy.transform = sprite.placement
+            copy.visible = false
+            copy.set_meta("unit", unit.id)
+            (sprite_holders[unit.channel] as Node).add_child(copy)
+            for node in [copy] + copy.find_children("*", "", true, false): node.owner = root
+    summary["sprite_nodes"] = units.reduce(func(total, u): return total + u.sprites.size(), 0)
     var animation_player := AnimationPlayer.new()
     animation_player.name = "AnimationPlayer"
     animation_player.add_animation_library(&"skinned", load(paths.skinned))
@@ -394,7 +429,7 @@ func convert_rig(rig: Dictionary) -> Dictionary:
     stabilize_node_ids(paths.scene)
     root.free()
     actor.queue_free()
-    return {"rig": rig.key, "scene": paths.scene, "paths": paths, "summary": summary, "runtime_helpers_not_merged": helpers.keys(),
+    return {"rig": rig.key, "scene": paths.scene, "paths": paths, "summary": summary,
         "fallbacks": fallback_reasons, "parents": parent_of, "sheared_channels": sheared.keys(),
         "stretch": {"keys": keys_total, "stretched_keys": stretched_keys, "clips": stretch_clips, "rest_poses_stretched": rest_stretch}}
 
@@ -507,6 +542,8 @@ func build_clip(clip: Dictionary, rig: Dictionary, parent_of: Dictionary, sheare
         if sheared.has(channel):
             add_pose_track(animation, Animation.TYPE_ROTATION_3D, bone + "_shape", key_times, poses.map(func(p): return p.shape), tweens, smooth)
     # Which frame mesh each channel shows: its leaf bone's scale, stepped.
+    var tween_frames := []
+    for frame in frames: tween_frames.append(smooth)
     for index in units.size():
         var unit: Dictionary = units[index]
         if not clip.shown.has(unit.channel): continue
@@ -514,16 +551,35 @@ func build_clip(clip: Dictionary, rig: Dictionary, parent_of: Dictionary, sheare
         for frame in frames:
             var slot: int = clip.shown[unit.channel][frame]
             values.append(Vector3.ONE if slot >= 0 and unit_of.get("%s|%d" % [unit.channel, slot], -1) == index else Vector3.ZERO)
+        for sprite in unit.sprites:
+            var track := animation.add_track(Animation.TYPE_VALUE)
+            animation.track_set_path(track, NodePath("Skeleton/sprites_c%s/%s:visible" % [unit.channel, sprite.name]))
+            animation.track_set_interpolation_type(track, Animation.INTERPOLATION_NEAREST)
+            animation.value_track_set_update_mode(track, Animation.UPDATE_DISCRETE)
+            for frame in frames:
+                if frame == 0 or values[frame] != values[frame - 1]: animation.track_insert_key(track, times[frame], values[frame] == Vector3.ONE)
+        if unit.items.is_empty(): continue
+        # Keys (stepped) or intervals (tween) on which the channel stretches
+        # unevenly show the separate copy instead of the merged geometry.
+        var stretched: Array = clip.stretched.get(unit.channel, [])
+        var merged_values := []
+        var copy_values := []
+        for frame in frames:
+            var on_copy := false
+            if unit.stretch_copy and not stretched.is_empty():
+                on_copy = stretched[frame] or (smooth and tween_frames[frame] and stretched[(frame + 1) % frames])
+            merged_values.append(values[frame] if not on_copy and unit.fallback == "" else Vector3.ZERO)
+            copy_values.append(values[frame] == Vector3.ONE and (on_copy or unit.fallback != ""))
         if unit.fallback == "":
-            add_pose_track(animation, Animation.TYPE_SCALE_3D, "Skeleton:%s" % unit.id, times, values, [], false)
-        else:
+            add_pose_track(animation, Animation.TYPE_SCALE_3D, "Skeleton:%s" % unit.id, times, merged_values, [], false)
+        if unit.fallback != "" or unit.stretch_copy:
             for item_index in unit.items.size():
                 var track := animation.add_track(Animation.TYPE_VALUE)
                 animation.track_set_path(track, NodePath("Skeleton/%s/mesh_%d:visible" % [unit.id, item_index]))
                 animation.track_set_interpolation_type(track, Animation.INTERPOLATION_NEAREST)
                 animation.value_track_set_update_mode(track, Animation.UPDATE_DISCRETE)
                 for frame in frames:
-                    if frame == 0 or values[frame] != values[frame - 1]: animation.track_insert_key(track, times[frame], values[frame] == Vector3.ONE)
+                    if frame == 0 or copy_values[frame] != copy_values[frame - 1]: animation.track_insert_key(track, times[frame], copy_values[frame])
     # Transition shapes: the smooth clip's own weight keys, on the merged mesh.
     if tween != null:
         var source_tween := tween as Animation
@@ -535,16 +591,19 @@ func build_clip(clip: Dictionary, rig: Dictionary, parent_of: Dictionary, sheare
             var node := path.get_slice("/", 3).get_slice(":", 0)
             var shape := path.get_slice(":", 1)
             var unit_id := "c%s_%s" % [channel, node]
-            var target := "Morphs:%s_%s" % [unit_id, shape]
+            var targets := ["Morphs:%s_%s" % [unit_id, shape]]
             for unit in units:
-                if unit.id == unit_id and unit.fallback != "": target = "Skeleton/%s/mesh_0:%s" % [unit_id, shape]
-            var copy := animation.add_track(Animation.TYPE_BLEND_SHAPE)
-            animation.track_set_path(copy, NodePath(target))
-            animation.track_set_interpolation_type(copy, source_tween.track_get_interpolation_type(track))
-            animation.track_set_interpolation_loop_wrap(copy, source_tween.track_get_interpolation_loop_wrap(track))
-            for key in source_tween.track_get_key_count(track):
-                var index := animation.blend_shape_track_insert_key(copy, source_tween.track_get_key_time(track, key), source_tween.track_get_key_value(track, key))
-                animation.track_set_key_transition(copy, index, source_tween.track_get_key_transition(track, key))
+                if unit.id != unit_id: continue
+                if unit.fallback != "": targets = ["Skeleton/%s/mesh_0:%s" % [unit_id, shape]]
+                elif unit.stretch_copy: targets.append("Skeleton/%s/mesh_0:%s" % [unit_id, shape])
+            for target in targets:
+                var copy := animation.add_track(Animation.TYPE_BLEND_SHAPE)
+                animation.track_set_path(copy, NodePath(target))
+                animation.track_set_interpolation_type(copy, source_tween.track_get_interpolation_type(track))
+                animation.track_set_interpolation_loop_wrap(copy, source_tween.track_get_interpolation_loop_wrap(track))
+                for key in source_tween.track_get_key_count(track):
+                    var index := animation.blend_shape_track_insert_key(copy, source_tween.track_get_key_time(track, key), source_tween.track_get_key_value(track, key))
+                    animation.track_set_key_transition(copy, index, source_tween.track_get_key_transition(track, key))
     return animation
 
 ## Key times of a channel's transform in the per-part tween clip.

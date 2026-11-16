@@ -26,6 +26,7 @@
 #   stutter         the reported stand-up stutter: continuity traces + focused checks (and the red baseline)
 #   render-stutter  before/after videos of the stand-up: whole actor and legs, 4x slower and normal speed
 #   render-merged   the merged skinned asset against the original and the per-part tween (needs skin)
+#   render-check    rendered pixel regression of the merged asset (needs skin)
 #   controls        scripted run of the preview's visible controls
 #   cost            load, memory, animation advance and draw counts
 #   edit-reload     edit/save/reload of generated native resources (two processes)
@@ -301,6 +302,30 @@ PY
     SPIKE_RESOLUTION=1260x448 SPIKE_LOG="render-merged-stepped" rendered render "${clip[@]}" --panels classic,skinned --difference classic,skinned \
       --substeps 1 --out "$OUT/renders/hype-merged-asset-original-frames" >/dev/null
     encode "$OUT/renders/hype-merged-asset-original-frames" 20 ;;
+  render-check)
+    # Rendered regression of the merged asset (pixels, not vertices): the
+    # merged scene against the original at source frames (lit and unshaded),
+    # on Hype's strongest squash clip, on Gogood's clip with most tweened
+    # changes, and its tween against the per-part tween at quarter frames.
+    # A pixel counts when a channel differs by more than 8/255.
+    C="$OUT/renders/check"
+    hype=(--rig a6c988d014633c1f --size 420 --focus morph --zoom 0.9 --no-frames)
+    SPIKE_RESOLUTION=1260x448 SPIKE_LOG=check-standup rendered render "${hype[@]}" --clip state_361 --frames 96:131 --substeps 1 --panels classic,skinned --difference classic,skinned --out "$C-standup-lit" | grep '^render difference'
+    SPIKE_RESOLUTION=1260x448 SPIKE_LOG=check-standup-unshaded rendered render "${hype[@]}" --clip state_361 --frames 96:131 --substeps 1 --panels classic,skinned --difference classic,skinned --unshaded --out "$C-standup-unshaded" | grep '^render difference'
+    SPIKE_RESOLUTION=1260x448 SPIKE_LOG=check-stretch rendered render "${hype[@]}" --clip state_160 --substeps 1 --panels classic,skinned --difference classic,skinned --out "$C-stretch-state_160" | grep '^render difference'
+    SPIKE_RESOLUTION=1260x448 SPIKE_LOG=check-gogood rendered render --rig c9e7e8f35924bf99 --size 420 --zoom 1.3 --no-frames --substeps 1 --panels classic,skinned --difference classic,skinned --out "$C-gogood" | grep '^render difference'
+    SPIKE_RESOLUTION=1260x448 SPIKE_LOG=check-tween rendered render "${hype[@]}" --clip state_361 --frames 96:131 --substeps 4 --panels classic,smooth,merged --difference smooth,merged --out "$C-tween-state_361" | grep '^render difference'
+    python3 - "$C" <<'PY'
+import json, sys
+limits = {"standup-lit": 10, "standup-unshaded": 10, "stretch-state_160": 10, "gogood": 10, "tween-state_361": 20}
+failed = False
+for name, limit in limits.items():
+    worst = json.load(open(f"{sys.argv[1]}-{name}-difference.json"))["worst"]["over_8"]
+    print(f"render-check {name}: worst {worst} px over 8/255 (limit {limit})", "ok" if worst <= limit else "FAILED")
+    failed = failed or worst > limit
+sys.exit(1 if failed else 0)
+PY
+    ;;
   controls)
     for i in "${!RIG_KEYS[@]}"; do
       sync_scripts
