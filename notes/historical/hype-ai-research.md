@@ -43,7 +43,7 @@ these calls by gameplay contract, not executable calling convention.
 ## Original save and controls
 
 Recorded source run: 2026-09-13,
-`/home/stephen/Projects/hype-harness/local/runs/20260913-155146/`.
+`~/Projects/hype-harness/local/runs/20260913-155146/`.
 Save archive SHA-256:
 `877576b5867b5ad44b41dc4b72f6b70bc89dbe5e202c86817f2858948a1d634c`.
 The supplied English SaveGame0 reached `manoir`, loading phase 9, with 30/50 mana

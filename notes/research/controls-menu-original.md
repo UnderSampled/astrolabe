@@ -238,7 +238,7 @@ Gamepad rows: same fonts and x, spaced 28.7 px [read]:
   - `Look_Key` is 0x52 (Numpad0), not V.
   - Up/Down/Left/Right_Pad and `Button_ActivateMap/SideStep/SkipCinema` are
     stored name-only. Trailing f32 1.0.
-  - This is the disc copy. Stephen's V binding would be in an installed
+  - This is the disc copy. UnderSampled's V binding would be in an installed
     `Current.cfg`, and none exists on this machine.
 
 ## 5. Entry actions (Fix 7:0, 497 entries of 0x1c at 0x68; block base 0x02ea0040)

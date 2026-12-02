@@ -403,7 +403,7 @@ semantic projection is unchanged when block/module/offset placement changes.
 Focused checks passed: 3 reader tests, 4 importer tests, and a Godot editor
 scan. Authentic fixture verification is now complete: the imported
 `Level000.sav` hash `6786fe4f781b04d1c674e33f04f40b95c7ec9f1f82e0cff5d56574b1cddb672f`
-matches `unzip -p` from `/home/stephen/Projects/astrolabe/reference/Savefile_EN.zip`.
+matches `unzip -p` from `~/Projects/astrolabe/reference/Savefile_EN.zip`.
 The archive was copied to
 `output/save-currency-authentic-validation/original-fixture/SaveGame0` without
 modifying the original. CLI assertions passed for semantic item-0 `{quantity:

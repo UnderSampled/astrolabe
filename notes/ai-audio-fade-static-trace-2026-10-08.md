@@ -20,7 +20,7 @@ that schedule. The source model link is also visible in
 ## Static executable evidence
 
 The installed executable is
-`/home/stephen/Games/hype-the-time-quest/drive_c/Games/Hype/MaiDFXvr_bleu.exe`
+`~/Games/hype-the-time-quest/drive_c/Games/Hype/MaiDFXvr_bleu.exe`
 (SHA-256 `048ff4f4f0447a1f54a5a73ff588df78b484015c78df99a8f2d7acd3469df7da`).
 The reference executable is `reference/hype_patch/MaiDFXvr_bleu.exe` (SHA-256
 `ed105a423f6e1bcf0460aa8f7357e2bae3783ca8aadfff8ef8a13b93d967d97d`, matching

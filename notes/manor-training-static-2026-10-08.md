@@ -14,7 +14,7 @@ The existing imported AI audit under
 evidence. Its unsupported diagnostics predate integrated Boolean waits,
 actor-position fields and local-Z distances; they are not a current coverage
 measurement. Original Ghidra bodies, static disassembly of the installed PE and
-readable C in `/home/stephen/Projects/hype-decomp` were consulted. The installed
+readable C in `~/Projects/hype-decomp` were consulted. The installed
 PE SHA256 is `048ff4f4f0447a1f54a5a73ff588df78b484015c78df99a8f2d7acd3469df7da`.
 Callable tables identify the installed build's operation IDs; addresses and
 relocations are not part of the added useful AI or native camera resources.

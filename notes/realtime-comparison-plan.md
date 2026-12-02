@@ -492,7 +492,7 @@ tape; later transition scenarios need separately verified boundaries.
 
 The 2026-09-20 experiment used the Hype MCP, the supplied English save in
 `manoir`, and Godot `4.7.2.stable.arch_linux.ed1daf0bf`. The
-[local experiment report](/home/stephen/Projects/hype-harness/local/frame-timing-research-20260920/README.md)
+[local experiment report](../../hype-harness/local/frame-timing-research-20260920/README.md)
 and adjacent raw evidence record fixture/build hashes, the probe and cleanup.
 
 - Six original-engine replays supplied physical Left in the current keyboard

@@ -15,7 +15,12 @@ fn main() -> Result<()> {
     fs::create_dir_all(&root)?;
     let config = std::env::var_os("ASTROLABE_HYPE_CONFIG")
         .map(PathBuf::from)
-        .unwrap_or_else(|| "/home/stephen/Projects/hype-harness/local/config.json".into());
+        .unwrap_or_else(|| {
+            PathBuf::from(concat!(
+                env!("CARGO_MANIFEST_DIR"),
+                "/../../../hype-harness/local/config.json"
+            ))
+        });
     let mut controller = NativeController::new(config, root.join("runs"))
         .with_bridge_binary(std::env::current_dir()?.join("target/validation/orrery"));
     controller.start(90)?;

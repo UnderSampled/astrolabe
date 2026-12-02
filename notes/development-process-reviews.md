@@ -1496,7 +1496,7 @@ remains active; assess the revised handoffs and named-level evidence next.
 
 ### 2026-09-28 10:52 UTC — documentation durability check
 
-Stephen asked whether findings will survive for later parity/API work; mapping
+UnderSampled asked whether findings will survive for later parity/API work; mapping
 priority is unchanged. The local documentation is substantial: field-level
 meanings, source evidence, confidence/unknowns, pinned inputs and regeneration
 commands are recorded in the catalogue, stable save guide and progress note.
@@ -1520,7 +1520,7 @@ for this bounded user-requested audit.
 
 ### 2026-09-28 11:00 UTC — authorized application of findings
 
-Stephen explicitly confirmed use of `notes/` and authorized improvements to the
+UnderSampled explicitly confirmed use of `notes/` and authorized improvements to the
 Godot port, its AI API, Astrolabe and Orrery based on discoveries, provided they
 do not become a material distraction. Updated the semantic-map handoff's scope,
 implementation guidance, preservation requirements and deliverables, and linked
@@ -1626,7 +1626,7 @@ not establish savings across different scopes or a Sol-only comparison.
 
 Review overhead was about five minutes. [Monitor usage](../output/process-reviews/20260928T112704Z/monitor-usage.json)
 records 3,798,899 tokens for the preceding planning-task interval, which also
-included Stephen's durability questions and plan/automation amendments and must
+included UnderSampled's durability questions and plan/automation amendments and must
 not be labelled pure monitoring cost. This review used 692,552 through 11:30:02
 (687,342 input, 644,096 cached subset, 5,210 output), excluding final logging.
 An overbroad metadata print was truncated and a monitor-only extraction helper
@@ -1825,7 +1825,7 @@ was affected. Mapping remains incomplete and the hourly heartbeat stays active.
 
 ### 2026-09-28 14:04–14:10 UTC — user pause and revised estimate
 
-Stephen requested stopping now and polishing a checkpoint. Sent the stop to
+UnderSampled requested stopping now and polishing a checkpoint. Sent the stop to
 Sol and paused the existing hourly automation. Sol stopped delegated work,
 closed owned sessions and committed
 [the pause checkpoint](savegame-pause-checkpoint-20260928.md) as `57d4a09`.
@@ -1843,7 +1843,7 @@ and the next corrective step are in the checkpoint. Original data and saves
 were preserved; later annotations do not supersede the timing/scope of the
 previous 50/50 full selection.
 
-Stephen then requested revised timing. The
+UnderSampled then requested revised timing. The
 [new estimate](savegame-estimate-update-20260928.md) replaces the optimistic
 8–16-hour fixture range: 40–80 additional active Sol-led hours for comprehensive
 supplied-save meanings; 100–200+ total additional hours for the broader declared

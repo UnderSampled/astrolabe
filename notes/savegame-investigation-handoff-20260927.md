@@ -23,7 +23,7 @@ saves is a separately scoped interoperability feature to assess here.
 
 ## Starting state and required reading
 
-Repository: `/home/stephen/Projects/astrolabe`. Inspect the current checkout and
+Repository: `~/Projects/astrolabe`. Inspect the current checkout and
 working changes before editing. Preserve unrelated work, reference submodules,
 the supplied archive, private installations and existing evidence. Do not assume
 an older handoff describes current code: loading and recording work have already

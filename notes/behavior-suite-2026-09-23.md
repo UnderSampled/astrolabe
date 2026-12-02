@@ -34,7 +34,7 @@ The executable hash was
 and the supplied save archive hash was
 `877576b5867b5ad44b41dc4b72f6b70bc89dbe5e202c86817f2858948a1d634c`.
 The private probe evidence is in
-`/home/stephen/Projects/hype-harness/local/orrery-runs/run-1790143630023557425/`.
+`~/Projects/hype-harness/local/orrery-runs/run-1790143630023557425/`.
 
 The saved actor faces a barred gate. An initial walking BDD run moved only
 1.03 units before stopping, so the walking scenario now has a declared Given

@@ -184,7 +184,7 @@ Ranked. These are static inferences, not runtime-confirmed.
        nothing happens;
      - near the centreline: hits the head or body first, giving a Normal4
        wobble with dsg_17 consumed and nothing counted.
-   - Note that Stephen's original take had a *moving* fireball. If the original
+   - Note that UnderSampled's original take had a *moving* fireball. If the original
      Fire actually travels (or is parented to Hype's hand) and the port's hold
      is wrong, the take's cast spot is legitimately farther away than the port
      can reach. The hold adaptation is the first thing to check against the
@@ -245,7 +245,7 @@ Quickest runtime discriminator (not run): during the bot's cast, sample on 154
 
 - **Fire does not move as an actor in the source either.** fix/817's AI has
   no motion procedures, the model has no mechanics card, and its clips'
-  RootMotion track is zero in every key. The visible travel in Stephen's take
+  RootMotion track is zero in every key. The visible travel in UnderSampled's take
   is channel animation: in `state_0` (16 frames) the fireball channels move
   from about 0 to 2.7 m forward in the object's local frame. The static
   5.9 m ZDE box centred at +2.761 covers that path. This is asset-level

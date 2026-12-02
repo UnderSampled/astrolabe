@@ -1,5 +1,5 @@
 #!/bin/sh
-cd /home/stephen/Projects/astrolabe/.spikes/csharp-backend
+cd "$HOME/Projects/astrolabe/.spikes/csharp-backend"
 CARGO_TARGET_DIR=$PWD/target cargo build --release --locked 2>&1 | grep -E "^error" -A8 | head -40
 rm -f ../lower/*.cs
 ./target/release/astrolabe lower-ai-csharp $(find godot/generated/hype/levels/manoir/ai godot/generated/hype/levels/brigand/ai -name '*.gd') --out ../lower 2> ../lower/errors.txt

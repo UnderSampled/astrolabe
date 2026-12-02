@@ -87,7 +87,7 @@ or active worker changes; their files are untouched.
 
 The clean detached Sep21 checkpoint
 `c11dc5ef8bdbe161525fd6b704fea14313275046` in
-`/home/stephen/.codex/worktrees/d927/astrolabe` contains old controller admission,
+`~/.codex/worktrees/d927/astrolabe` contains old controller admission,
 epoch/observation and full-export probes. Live eligibility/lifetime/full-export
 proofs were unfinished; the controller now lives in Orrery. This remains archived
 research, not a merge candidate. Reassess a specific capability against current

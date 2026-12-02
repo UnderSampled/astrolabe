@@ -34,10 +34,10 @@ created dynamically outside those allocations.
 
 Reconstructed source authority:
 
-- `/home/stephen/Projects/hype-decomp/src/ai/ai_hit_points_query.c` and
+- `~/Projects/hype-decomp/src/ai/ai_hit_points_query.c` and
   `src/ai/continuations.c` were already complete.
 - Translator commit `d24078a` in
-  `/home/stephen/Documents/Codex/2026-10-08/task-18/hype-sol-manor` contains
+  `~/Documents/Codex/2026-10-08/task-18/hype-sol-manor` contains
   `src/ai/life_damage_procedures.c`, `economic_placement.c`,
   `src/gameplay/life_bytes.c`, `armor_damage.c`, `player_death.c`,
   `initial_placement.c`, and its source-call/evidence reports.

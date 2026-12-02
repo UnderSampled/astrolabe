@@ -408,7 +408,7 @@ objdump: 00531720 (0x531720..0x5318c7, float32 staging) and the rdata constants 
 
 ## Addendum 2026-11-04: port on native Curve3D
 
-Stephen's design decision: behavioral parity on Godot's Curve3D rather than
+UnderSampled's design decision: behavioral parity on Godot's Curve3D rather than
 stepping baked samples.
 
 - Importer: `RouteLink.curve` holds the shape (Bezier: start, end, start and

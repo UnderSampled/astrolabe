@@ -15,7 +15,7 @@ which is wall time and so wrong under Movie Maker. --clock movie (the default)
 runs a copy of route_bot.gd with every Time.get_ticks_msec() replaced by the
 fixed-step clock, Engine.get_physics_frames() in milliseconds; --clock wall runs
 the bot unchanged. Make the route with tools/take_route.py, e.g.
-  tools/take_route.py TestResults/stephen-linear-brigand-20261102 OUT/route.json --until 330
+  tools/take_route.py TestResults/*-linear-brigand-20261102 OUT/route.json --until 330
 The run uses a headless Gamescope and private XDG directories like the bot's
 own runs. OUT_DIR/bot.log is the bot's output; OUT_DIR/capture.json records the
 frame count, wall time and the bot's LANDMARK lines.

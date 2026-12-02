@@ -35,11 +35,11 @@ actual delivery times; it should establish an independent passing result before
 claiming a cross-engine comparison.
 
 The original trial screenshots are
-`/home/stephen/Projects/hype-harness/local/orrery-runs/run-1790230986359322750/screen-1790231033021751467.png`
+`~/Projects/hype-harness/local/orrery-runs/run-1790230986359322750/screen-1790231033021751467.png`
 (walk) and
-`/home/stephen/Projects/hype-harness/local/orrery-runs/run-1790230986359322750/screen-1790231151239585774.png`
+`~/Projects/hype-harness/local/orrery-runs/run-1790230986359322750/screen-1790231151239585774.png`
 (run). The earlier same-process turn/walk BDD reports are under
-`/home/stephen/Projects/hype-harness/local/orrery-runs/behavior-suite-1790230848382949917.json`.
+`~/Projects/hype-harness/local/orrery-runs/behavior-suite-1790230848382949917.json`.
 
 ## BDD implementation status
 
@@ -135,7 +135,7 @@ accumulated Up, then moved less than 0.004 units along X in the next 1.4
 seconds of input while action 32 remained active. This corroborates the corner
 and sustained blockage, but segmented input and stopped-byte capture do not
 prove an uninterrupted contact interval. The original screenshot is
-`/home/stephen/Projects/hype-harness/local/orrery-runs/run-1790234371304234345/screen-1790234438957593297.png`.
+`~/Projects/hype-harness/local/orrery-runs/run-1790234371304234345/screen-1790234438957593297.png`.
 
 The subsequent wall scenario identifies the two finite source faces and
 Hype's movement spheres, checks sphere-to-face clearance and held-contact

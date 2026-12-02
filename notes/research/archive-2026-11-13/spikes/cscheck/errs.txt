@@ -1,1 +1,1 @@
-Model1398.cs:1794 CS0019 Operator '+' cannot be applied to operands of type 'float' and 'Vector3' [/home/stephen/Projects/astrolabe/.spikes/cscheck/Check.csproj]
+Model1398.cs:1794 CS0019 Operator '+' cannot be applied to operands of type 'float' and 'Vector3' [~/Projects/astrolabe/.spikes/cscheck/Check.csproj]

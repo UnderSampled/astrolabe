@@ -1,8 +1,8 @@
 # Brigand checklist
 
-Kept by hand. The reference is Stephen's take `TestResults/stephen-linear-brigand-20261102`
+Kept by hand. The reference is UnderSampled's take `TestResults/*-linear-brigand-20261102`
 (894 s; Manoir to 323 s, Brigand from 324 s, a toras round trip at 650 to 660 s, Brigand again
-to the end) and its `stephen-notes.md`. Times below are take seconds. Freelook was bound to V
+to the end) and its `*-notes.md`. Times below are take seconds. Freelook was bound to V
 in that take.
 
 ## Arrival and saves

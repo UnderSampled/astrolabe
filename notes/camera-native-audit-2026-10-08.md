@@ -9,7 +9,7 @@ authored acceptance.
 
 ## Source authority and exact PE evidence
 
-The clean reference was read from `/home/stephen/Projects/hype-decomp/src/camera/`
+The clean reference was read from `~/Projects/hype-decomp/src/camera/`
 and its `evidence/camera_update.asm`, `camera_target_group.asm`,
 `camera_target_reset.asm`, and `docs/findings.md`.
 The reference checkout was `7ebe1a3` when this note was prepared. The relevant

@@ -102,7 +102,7 @@ Complete-suite, editor and regeneration acceptance passed as recorded below.
 ## Original-engine comparison during migration
 
 The available MCP harness ran the original English fixture in
-`/home/stephen/Projects/hype-harness/local/runs/20260913-033203`, PID 3818473,
+`~/Projects/hype-harness/local/runs/20260913-033203`, PID 3818473,
 starttime 4697129. Executable SHA256:
 `048ff4f4f0447a1f54a5a73ff588df78b484015c78df99a8f2d7acd3469df7da`.
 The English SaveGame0 archive SHA256 is

@@ -44,7 +44,7 @@ No source memory tables, request scheduler or audio interpreter were added.
 Native nodes, native playback signals and one-frame completion publication own
 the lifecycle. Shared UI/character code is not modified by this worker.
 
-Clean original-source evidence, read from `/home/stephen/Projects/hype-decomp`:
+Clean original-source evidence, read from `~/Projects/hype-decomp`:
 the inspected checkout is `e24540eec4546dc3ee70574ded56821dc72af1e7`.
 
 - `src/sound/event_dispatch.c`,004ec880: request dispatch takes object, source

@@ -1,6 +1,6 @@
 # Mob drop vs dying mob collision (static, 2026-11-04)
 
-Hypothesis (Stephen): a drop is not supposed to collide with the fading dying mob.
+Hypothesis (UnderSampled): a drop is not supposed to collide with the fading dying mob.
 Verdict: the port already has NO Godot body collision between a drop and the corpse
 (by layers). The source has no drop-vs-corpse exclusion either. Hypothesis is not
 supported as a cause of anything in the port; a different cause must be sought.
@@ -90,7 +90,7 @@ as the mode-11 branch. Per instance (no shared resource mutation). Only valid wi
 
 ## Maliq reproduction status (owner, 2026-11-04, checkpoint)
 
-Stephen's case is Maliq: "the drop sat atop him until he disappeared, only then did it fall".
+UnderSampled's case is Maliq: "the drop sat atop him until he disappeared, only then did it fall".
 Probe `maliq_kill` (brigand_actor_probe.gd):
 - The real scene; Maliq becomes thief 88 (model 1060).
 - Hype draws the sword (Button_GetSword), walks in on Button_Up and swings (Button_Hit).
@@ -107,7 +107,7 @@ Next step:
   dsg_17, compare the checklist's earlier thief kill. Then rerun to reach normal 11 and log the drop
   against the corpse through the fade.
 - Static facts so far: the drops are on layer 0 with mask 1 and no owner exception. The source corpse
-  stays collidable until it is deactivated (normal 13, opacity < 1), which matches Stephen's timing.
+  stays collidable until it is deactivated (normal 13, opacity < 1), which matches UnderSampled's timing.
 
 ## Maliq loot reproduced (owner, 2026-11-04)
 
@@ -134,7 +134,7 @@ Next step:
 
 Correction: the earlier static claim "a drop's mask is 1, so it can only touch level geometry" was
 wrong. The live drop has mask 9: _collide_with_actor_zones() adds layer 8, the actors' ZDR. The port
-loot does collide with the dying thief's zones, as Stephen saw.
+loot does collide with the dying thief's zones, as UnderSampled saw.
 
 The test's D is the CollSet at perso+0x18, CharacterCollisionsWire, 52 bytes (constructor 0045f4f0).
 Bytes +0x30 to +0x33 are preserved as `CharacterCollisions.unknown` and not yet exported. Stored

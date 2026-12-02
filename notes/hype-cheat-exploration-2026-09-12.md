@@ -2,7 +2,7 @@
 
 Investigated and tested on 2026-09-12 in the separate Hype harness. This historical report preserves the original scope and limits of those observations; the maintained code catalog is in [the OpenSpace docs](../docs/openspace/cheat-codes.md).
 
-Paths beginning with `local/` below refer to the external harness at `/home/stephen/Projects/hype-harness/`; those private game-derived observations are not part of this repository.
+Paths beginning with `local/` below refer to the external harness at `~/Projects/hype-harness/`; those private game-derived observations are not part of this repository.
 
 ## Activation and what it unlocks
 
@@ -10,7 +10,7 @@ The English PC game contains `iLevierSecretManoir`, a normally invisible lever i
 
 The lever sets `iDummy_PourCercles.DSG[8]`. That flag gates **38 input bindings** in the cheat controller: **`tele01`–`tele36`, `hunter`, and `geritole`**. `debug` itself only raises the temporary reveal flag, `DSG[7]`; it does not directly enable the cheats. The two seconds limit activation, not the lifetime of the unlocked cheats. The unlock persisted across the tested level changes. Persistence across saving, restarting, or loading another save was not tested.
 
-The keyboard-only MCP recipe in `/home/stephen/Projects/hype-harness/examples/activate-hidden-lever.json` assumes Hype is already beside the original lever. It does not move the player, bypass the gate, or verify proximity. The natural walking route to that location has not been reproduced in this investigation.
+The keyboard-only MCP recipe in `~/Projects/hype-harness/examples/activate-hidden-lever.json` assumes Hype is already beside the original lever. It does not move the player, bypass the gate, or verify proximity. The natural walking route to that location has not been reproduced in this investigation.
 
 A first-person [2009 forum post](https://www.jeuxvideo.com/forums/1-2443-8625375-2-0-1-0-defi-hype-sans-epee.htm) mentions `debug` at Gogoud’s manor near the drawbridge. That was a research lead; the timing, distance, flags, and unlocked commands above come from the game’s own loaded AI and live tests.
 
@@ -88,7 +88,7 @@ These timings are evidence from the private 48-FPS fixture, not a universal cast
 
 ## Other discoveries
 
-The complete [cheat-code catalog](../docs/openspace/cheat-codes.md) and `/home/stephen/Projects/hype-harness/cheats.json` catalogs preserve all **272 text-code bindings** found in the engine’s 497-action input table, including internal inventory and quest codes. **57** had matching typed AI input references in the loaded manor/Fix snapshot. The remaining **215** are labeled binding-only: they may be native handlers, level-dependent, or abandoned development inputs. They must not be advertised as 215 working cheats.
+The complete [cheat-code catalog](../docs/openspace/cheat-codes.md) and `~/Projects/hype-harness/cheats.json` catalogs preserve all **272 text-code bindings** found in the engine’s 497-action input table, including internal inventory and quest codes. **57** had matching typed AI input references in the loaded manor/Fix snapshot. The remaining **215** are labeled binding-only: they may be native handlers, level-dependent, or abandoned development inputs. They must not be advertised as 215 working cheats.
 
 Useful additional script findings:
 

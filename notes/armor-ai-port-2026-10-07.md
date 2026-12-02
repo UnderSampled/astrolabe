@@ -32,7 +32,7 @@ the hit-point API needed by Function224.
 - `cargo check --locked --offline`, `cargo fmt --all --check`, and
   `cargo clippy --locked --offline --all-targets -- -D warnings` passed.
 - The narrow actual-data importer passed using
-  `ASTROLABE_GAME_DIR=/home/stephen/Projects/astrolabe/disc`.
+  `ASTROLABE_GAME_DIR=~/Projects/astrolabe/disc`.
 - The source AI node-decode/round-trip/compiler test and existing shared armor
   selection test passed, including Godot 4.7.2 `--check-only` parsing of
   generated GDScript. Synthetic Rete save/reload and resource/PNG writer tests

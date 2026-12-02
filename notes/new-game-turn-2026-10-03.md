@@ -1,6 +1,6 @@
 # Original opening turn and absent debug input — 2026-10-03
 
-The normal New Game regression in v5 now agrees with Stephen's observation:
+The normal New Game regression in v5 now agrees with UnderSampled's observation:
 Gogoud completes his first path and actions 0, 26, 24, 23. All 69 rooted actor
 Brains are automatic; Global model 1 remains the separate inactive data holder.
 Source-associated floor contact is present. Two seconds after the path he stops
@@ -77,7 +77,7 @@ New Game case. That case now observes the first source dialogue for at most 20
 seconds after the path and requires actions 23, 20, 31, 32 and
 gogood_texte1_manoir. It keeps private save preservation, restart and menu checks.
 This is an affected gameplay regression, not acceptance of the full intro.
-Stephen knows how to run the game; notification of regenerated changes must not
+UnderSampled knows how to run the game; notification of regenerated changes must not
 wait for an additional visual acceptance run or launch instructions.
 
 Completed UI font/frame commits were cherry-picked as `259ae71`, `3fb3cf7`,
@@ -245,7 +245,7 @@ entire emitter preload closure hash-match that passing parser evidence, so
 that parse can be reused. The newly typed opening still requires its first
 fresh native parse before any build. Current release inventory adds exactly
 two pure font normalization tests, retaining all281 old rows for283 total.
-Evidence: `/home/stephen/Documents/Codex/2026-10-03/task-2/ui-font-reload-20261003-r9/report.json` (moved 2026-11-13 to `output/retired-development/codex-2026-10-03-task-2-workspace/ui-font-reload-20261003-r9/report.json`).
+Evidence: `~/Documents/Codex/2026-10-03/task-2/ui-font-reload-20261003-r9/report.json` (moved 2026-11-13 to `output/retired-development/codex-2026-10-03-task-2-workspace/ui-font-reload-20261003-r9/report.json`).
 
 The current owned FontFile hash exactly matched the A/B probe's original. The
 parent authorized narrow resource normalization rather than a full level port.

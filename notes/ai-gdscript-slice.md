@@ -138,7 +138,7 @@ float-position quantization; the source-free test checks the exact boundary.
 ## Original-engine comparison
 
 The persistent external Hype MCP harness was used on 2026-09-13. Evidence stays
-in `/home/stephen/Projects/hype-harness/local/runs/20260913-050347/`.
+in `~/Projects/hype-harness/local/runs/20260913-050347/`.
 The patched English executable SHA-256 is
 `048ff4f4f0447a1f54a5a73ff588df78b484015c78df99a8f2d7acd3469df7da`;
 the supplied English save archive SHA-256 is

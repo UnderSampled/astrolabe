@@ -30,7 +30,7 @@ bank improvements are preserved.
 ## Source evidence and native implementation
 
 The original engine/decompilation is authoritative. Read-only sources in
-`/home/stephen/Projects/hype-decomp/src/camera` and `src/dynamics` supplied
+`~/Projects/hype-decomp/src/camera` and `src/dynamics` supplied
 005200a0,0051db70,00528030,0057910c,00578111,005796ea and0057b17f.
 The dedicated Hype source worker supplied full instruction-backed contracts for
 004444d0,00443f00,00578588,0057ab7d and0051f670. Its source-body commit is
@@ -39,7 +39,7 @@ corrects the retry gate, and65cd521041528730247e7ded22f8adac29c4949f
 documents00578852/0059d3bd/0059d7fa. Read-only handoffs are
 `research/worker-deltas/camera-motion-task2-handoff.md` and
 `camera-motion-task2-focus-radius-contract.md` in its isolated
-`/home/stephen/Documents/Codex/2026-10-09/task-2/hype-camera-motion` worktree.
+`~/Documents/Codex/2026-10-09/task-2/hype-camera-motion` worktree.
 No Hype source or reference submodule was edited here.
 
 Camera scalar getters expose the retained +68/+6c speed limits,+70 linear

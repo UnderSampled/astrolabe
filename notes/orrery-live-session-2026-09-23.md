@@ -15,7 +15,7 @@ frame-indexed action trace. The capture reported `StoppedBytes` and
 against a live, safely identified field index.
 
 The private evidence is under
-`/home/stephen/Projects/hype-harness/local/orrery-runs/run-1790139957751400842/`.
+`~/Projects/hype-harness/local/orrery-runs/run-1790139957751400842/`.
 Two later screenshots have SHA-256 values
 `af285f2fdab61308d5f03d416287539561040e985dda031d819fdf7d8fc95b35`
 and `cf055e595b5f1a6a3e80d082876bf93fdf1cfdacd9e84279e78dd00b7811e67e`.

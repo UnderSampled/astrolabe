@@ -3,7 +3,7 @@ extends Sprite3D
 ## meets a surface. The source draw (0x4218e0, from the render pass 0x4df406)
 ## returns at once while the pointer is hidden, queries its ray (miss -50000),
 ## and draws the pointer texture at the hit in the world, so it is depth tested
-## and shrinks with distance. Stephen's take (frames 352, 353, 382) shows it on
+## and shrinks with distance. UnderSampled's take (frames 352, 353, 382) shows it on
 ## the tree, hive and far cliff at about 25, 10 and 6 px. Its world size here is
 ## derived from those frames: the source's scale 2.5 has no verified unit, and
 ## its orientation (camera-facing or along the surface) is not established.

@@ -1,6 +1,6 @@
 # Zephyrus development-copy retirement (2026-11-13)
 
-Stephen asked to keep only `/home/stephen/Projects/astrolabe` and retire the
+UnderSampled asked to keep only `~/Projects/astrolabe` and retire the
 agent development copies, merging any patches worth keeping. This is the
 receipt for that run.
 
@@ -162,7 +162,7 @@ that provenance through the branch.
 ### Merges
 
 None. No dev-copy change was both finished and absent from `main`. `b56a354`
-is fully present in `main`. Stephen's font edit (`fixed_size = 21`) is already
+is fully present in `main`. UnderSampled's font edit (`fixed_size = 21`) is already
 in the current converter output; the file itself embeds game image data, so
 only a manifest is archived.
 
@@ -171,7 +171,7 @@ only a manifest is archived.
 - All 22 `refs/keep/*` resolve, and 77 local branches remain.
 - `git worktree list`: 24 entries (the canonical checkout plus the 23
   retained); `git worktree prune --dry-run` reports nothing.
-- `git fetch origin` exits 0. Origin `main` is now `bf5707c` (Stephen pushed
+- `git fetch origin` exits 0. Origin `main` is now `bf5707c` (UnderSampled pushed
   the three receipt commits).
 - `godot/project.godot` sha256 is unchanged (`62979a26…`), and the index was
   empty throughout.
@@ -182,7 +182,7 @@ only a manifest is archived.
 
 ## Checkpoint 3: consolidation pass (relocation authorized)
 
-Stephen clarified that moving unique evidence and saves into the canonical
+UnderSampled clarified that moving unique evidence and saves into the canonical
 checkout is the intended way to finish. Payload from each remaining copy moves
 by same-filesystem rename into `output/retired-development/<copy>/`. Moved
 entries: TestResults, output, saves, validation, evidence, tmp logs and loose
@@ -220,7 +220,7 @@ Free space at the start of this pass: 88,680,505,344 B.
 
 **Only the canonical checkout remains.**
 
-- `git worktree list` shows just `/home/stephen/Projects/astrolabe [main]`.
+- `git worktree list` shows just `~/Projects/astrolabe [main]`.
 - `output/worktrees/` and `.spikes/` no longer exist.
 - `~/Projects` has no other `astrolabe*` entry.
 - The Codex astrolabe dirs (`~/.codex/worktrees/d927`,
@@ -319,7 +319,7 @@ Fourteen notes citations of moved evidence now carry an inline
   reflink-shared extents are only freed when every referencing copy is gone.
   The kept TestResults, saves, takes and Orrery evidence still share extents.
 
-## Integration pass (Stephen: bring material usefully into the project)
+## Integration pass (UnderSampled: bring material usefully into the project)
 
 ### Source: assessed, none needed merging
 

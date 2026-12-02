@@ -26,7 +26,7 @@ report is resolved, or that all sector/gate behavior is correct.
   `OpenSpace/General/GameMaterial.cs`, consulted for flags/layout before
   checking the original implementation.
 - The independent clean-C project's
-  `/home/stephen/Projects/hype-decomp/src/collision/actor_zone_query.c` and
+  `~/Projects/hype-decomp/src/collision/actor_zone_query.c` and
   `actor_zone_lookup.c`, plus its coverage inventory. Those C bodies concern
   actor-zone queries, not physical-world queries.
 - Existing local source Rete and trace reports under
@@ -173,7 +173,7 @@ inside Godot merely to obtain a clean-C counterpart.
 ## Subsequent sector translation evidence
 
 The separate source translator subsequently supplied authored bodies in
-`/home/stephen/Documents/Codex/2026-10-08/task-18/hype-sol-manor/src/sector/sector_research.c`
+`~/Documents/Codex/2026-10-08/task-18/hype-sol-manor/src/sector/sector_research.c`
 and `sector_traversal.c`. Both files and their private header were read only.
 They are now committed in source checkpoint
 `d24078a897ce98ba4f9b4e6725eab1fa0a84d73a`; no compiled or runtime acceptance

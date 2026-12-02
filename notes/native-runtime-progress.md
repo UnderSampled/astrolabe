@@ -103,7 +103,7 @@ unchanged during the run.
 ```sh
 cargo build -p orrery --profile validation --locked --offline
 target/validation/orrery inspect-original \
-  --config /home/stephen/Projects/hype-harness/local/config.json \
+  --config ~/Projects/hype-harness/local/config.json \
   --output TestResults/native-inspection-new
 python3 tools/test.py --area runtime --local --offline
 ```

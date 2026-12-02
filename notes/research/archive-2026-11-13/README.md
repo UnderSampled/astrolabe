@@ -127,7 +127,7 @@ behind. It has no object id. It is the only broken ref, and it makes every
 `git fetch origin` fail with `fatal: bad object <ref>`; `--negotiation-tip`
 does not avoid it. Native `git update-ref -d` refuses to delete a broken ref,
 and this pass did not delete raw `.git` files, so **the ref is still present**.
-The remedy, for Stephen to run: `rm -- '.git/<ref>'` (exact path above), then
+The remedy, for UnderSampled to run: `rm -- '.git/<ref>'` (exact path above), then
 `git fetch origin`.
 
 ## Additions from the development-copy retirement (2026-11-13)
@@ -143,7 +143,7 @@ These are also **archival only, not applied**. See the
 Apply either for review only, on its base (`git switch --detach <base>` then
 `git apply` or `git am`).
 
-**Stephen's font edit** (`counter.font.tres.stephen`, 737,199 B, sha256
+**UnderSampled's font edit** (`counter.font.tres.*`, 737,199 B, sha256
 `2293abaffe95be7f66833e7c1e689dbb5332267fc41fabed4966c14005f390a7`) is not
 committed: it embeds game-derived glyph image data (`PackedByteArray`). The
 file is kept in `output/dialogue-handoff-backup-20261104/`. Its only

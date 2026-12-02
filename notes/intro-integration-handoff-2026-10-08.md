@@ -52,7 +52,7 @@ initial activation. No allocation scan substitutes for this path.
 
 Camera target handler `00548070` restores the old target before operand
 evaluation; `00548250` is the separate reset-to-MainActor handler. The independent
-static C project at `/home/stephen/Projects/hype-decomp` corroborates these
+static C project at `~/Projects/hype-decomp` corroborates these
 findings. Its files were not edited or run by this owner.
 
 ## Validation and retained evidence

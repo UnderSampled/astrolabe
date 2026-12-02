@@ -57,7 +57,7 @@ registered-node compact defaults are not exposed by the current gameplay API.
 ## Source evidence and remaining limits
 
 The dedicated source worker's clean driver follow-on is being committed in
-`/home/stephen/Documents/Codex/2026-10-09/task-3/hype-audio-mixer`:
+`~/Documents/Codex/2026-10-09/task-3/hype-audio-mixer`:
 `audio_driver_rolloff.c`, `audio_driver_configuration.c`,
 `audio_driver_wavx2.c`, `audio_driver_wavmw.c`. It independently checked the
 engine functions and both unchanged original DLLs; the final handoff/evidence

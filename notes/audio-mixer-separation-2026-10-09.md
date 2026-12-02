@@ -58,7 +58,7 @@ instantaneous trace. Static values do not change on ordinary source updates.
 ## Original-source authority
 
 Dedicated reconstruction worker:
-`/home/stephen/Documents/Codex/2026-10-09/task-3/hype-audio-mixer`, branch
+`~/Documents/Codex/2026-10-09/task-3/hype-audio-mixer`, branch
 `reconstruction/audio-mixer-task3-20261009`, baseline `e24540e`.
 
 - `ff74815ccd6dd45c4fe35f251dfb81d1b93e88bf`,
@@ -146,7 +146,7 @@ using the raw link magnitude as a floating amplitude.
 Read-only disc evidence: `disc/DLL/snd_cpa.ini` sets
 `SXD_DIST_SATUR=2`, `SXD_DIST_FADE=16`, `DLL_Sxd Default=WAVX2` and conditional
 `File0=WAVMW`, `Test0=_SND_fn_bTestSnd_WinNT@0`. The actual original files are
-`/home/stephen/Projects/hype-decomp/disc/DLL/WAVx2BVR.dll` and
+`~/Projects/hype-decomp/disc/DLL/WAVx2BVR.dll` and
 `WAVMWBVR.DLL`. Both expose `_SND_fn_lPlaySxd@20`,
 `_SND_fn_bSetParamSxd@8`, `_SND_fn_vSetMicroParamSxd@8`,
 `_SND_fn_vParam3Dto2D@8`, `_SND_fn_vSetDefaultRollOffSxd@4` and

@@ -1,5 +1,5 @@
 extends SceneTree
-## Focused Brigand start states for Stephen's 2026-11-04 reports: the real New
+## Focused Brigand start states for UnderSampled's 2026-11-04 reports: the real New
 ## Game session enters Brigand through LevelTransition, then this test places
 ## Hype near one named source actor (a debug start, not a gameplay path) and
 ## samples the actors' Brains, positions, the camera and the fade each 0.25 s.
@@ -27,7 +27,7 @@ const CASES := {
 	# a real surface below -16 on the course's last stretch (source x 140 to 210,
 	# y -135 to -170), where 181's sector is loaded.
 	"race_water": {"watch": [178, 181], "near": 178, "at": Vector3(190.6, -15.3, 121.4), "seconds": 60.0, "map_first": true, "talk": true, "gold": 200, "answers": {"wellet_explicationcourse": 1}, "water": true},
-	# Maliq's loot (Stephen: 'the drop sat atop him until he disappeared'): the
+	# Maliq's loot (UnderSampled: 'the drop sat atop him until he disappeared'): the
 	# real scene, then Hype faces thief 88 and swings (Button_Hit); every tick
 	# after its death the drop and the corpse are logged.
 	"maliq_kill": {"watch": [20, 88], "near": 20, "at": Vector3(40.1, -15.0, 71.0), "seconds": 40.0, "map_first": true, "fight": 88},
@@ -226,7 +226,7 @@ func run() -> void:
 		report["moved"][str(index)] = snappedf(actor_of(world, index).global_position.distance_to(initial[index]), 0.01)
 	finish_case(case_name)
 
-## Source-expected outcomes of Stephen's reports, from the samples.
+## Source-expected outcomes of UnderSampled's reports, from the samples.
 func finish_case(case_name: String) -> void:
 	var samples: Array = report["samples"]
 	var visited := {}

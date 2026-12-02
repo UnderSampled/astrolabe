@@ -531,7 +531,12 @@ fn run_no_action_control(
 fn original_no_action_save_is_stable_across_independent_runs() -> Result<()> {
     let config = std::env::var_os("ASTROLABE_HYPE_CONFIG")
         .map(PathBuf::from)
-        .unwrap_or_else(|| PathBuf::from("/home/stephen/Projects/hype-harness/local/config.json"));
+        .unwrap_or_else(|| {
+            PathBuf::from(concat!(
+                env!("CARGO_MANIFEST_DIR"),
+                "/../../../hype-harness/local/config.json"
+            ))
+        });
     let pinned = Config::load(&config)?;
     let root = new_case_dir("no-action-control")?;
     let bridge = bridge_binary()?;
@@ -575,7 +580,12 @@ fn original_player_and_named_save_precedence_for_manor_actor() -> Result<()> {
     const OFFSET: u32 = 833347;
     let config = std::env::var_os("ASTROLABE_HYPE_CONFIG")
         .map(PathBuf::from)
-        .unwrap_or_else(|| PathBuf::from("/home/stephen/Projects/hype-harness/local/config.json"));
+        .unwrap_or_else(|| {
+            PathBuf::from(concat!(
+                env!("CARGO_MANIFEST_DIR"),
+                "/../../../hype-harness/local/config.json"
+            ))
+        });
     let pinned = Config::load(&config)?;
     let root = new_case_dir("player-named-precedence")?;
     let bridge = bridge_binary()?;
@@ -698,7 +708,12 @@ fn original_named_level_mode5_manor_record_precedence() -> Result<()> {
     const OFFSET: u32 = 833347;
     let config = std::env::var_os("ASTROLABE_HYPE_CONFIG")
         .map(PathBuf::from)
-        .unwrap_or_else(|| PathBuf::from("/home/stephen/Projects/hype-harness/local/config.json"));
+        .unwrap_or_else(|| {
+            PathBuf::from(concat!(
+                env!("CARGO_MANIFEST_DIR"),
+                "/../../../hype-harness/local/config.json"
+            ))
+        });
     let pinned = Config::load(&config)?;
     let root = new_case_dir("named-mode5-transition")?;
     let bridge = bridge_binary()?;
@@ -1062,7 +1077,12 @@ fn capture_transition(
 fn original_mana_save_survives_fresh_process() -> Result<()> {
     let config = std::env::var_os("ASTROLABE_HYPE_CONFIG")
         .map(PathBuf::from)
-        .unwrap_or_else(|| PathBuf::from("/home/stephen/Projects/hype-harness/local/config.json"));
+        .unwrap_or_else(|| {
+            PathBuf::from(concat!(
+                env!("CARGO_MANIFEST_DIR"),
+                "/../../../hype-harness/local/config.json"
+            ))
+        });
     Config::load(&config)?;
     let root = new_case_dir("mana")?;
     let source = archive_fixture(&root)?;
@@ -1224,7 +1244,12 @@ fn original_mana_save_survives_fresh_process() -> Result<()> {
 fn original_crossbow_quantity_survives_fresh_process() -> Result<()> {
     let config = std::env::var_os("ASTROLABE_HYPE_CONFIG")
         .map(PathBuf::from)
-        .unwrap_or_else(|| PathBuf::from("/home/stephen/Projects/hype-harness/local/config.json"));
+        .unwrap_or_else(|| {
+            PathBuf::from(concat!(
+                env!("CARGO_MANIFEST_DIR"),
+                "/../../../hype-harness/local/config.json"
+            ))
+        });
     Config::load(&config)?;
     let root = new_case_dir("crossbow")?;
     let source = archive_fixture(&root)?;
@@ -1357,7 +1382,12 @@ fn original_crossbow_quantity_survives_fresh_process() -> Result<()> {
 fn original_secret_lever_world_state_survives_reload() -> Result<()> {
     let config = std::env::var_os("ASTROLABE_HYPE_CONFIG")
         .map(PathBuf::from)
-        .unwrap_or_else(|| PathBuf::from("/home/stephen/Projects/hype-harness/local/config.json"));
+        .unwrap_or_else(|| {
+            PathBuf::from(concat!(
+                env!("CARGO_MANIFEST_DIR"),
+                "/../../../hype-harness/local/config.json"
+            ))
+        });
     Config::load(&config)?;
     let root = new_case_dir("lever")?;
     let source = archive_fixture(&root)?;
@@ -1522,7 +1552,12 @@ fn original_magic_inventory_survives_reload() -> Result<()> {
     }
     let config = std::env::var_os("ASTROLABE_HYPE_CONFIG")
         .map(PathBuf::from)
-        .unwrap_or_else(|| PathBuf::from("/home/stephen/Projects/hype-harness/local/config.json"));
+        .unwrap_or_else(|| {
+            PathBuf::from(concat!(
+                env!("CARGO_MANIFEST_DIR"),
+                "/../../../hype-harness/local/config.json"
+            ))
+        });
     Config::load(&config)?;
     let root = new_case_dir("magic-inventory")?;
     let source = archive_fixture(&root)?;

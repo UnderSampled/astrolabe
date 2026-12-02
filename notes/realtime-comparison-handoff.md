@@ -38,7 +38,7 @@ git worktree add --detach /tmp/astrolabe-realtime-checkpoint codex/realtime-comp
 Choose another unused destination if that directory exists. This recovers tracked
 code and documentation; it does not populate ignored game data or initialize
 reference submodules. Preserve the existing `disc/`, `output/`, `TestResults/`,
-reference submodule checkouts, and external `/home/stephen/Projects/hype-harness`
+reference submodule checkouts, and external `~/Projects/hype-harness`
 installation. No game installation or generated asset snapshot is bundled in Git.
 
 The local evidence archive is
@@ -83,7 +83,7 @@ also remain in their original locations.
 
 Implement Astrolabe's native Rust realtime loader, live tester and comparison
 harness, following `notes/realtime-comparison-plan.md` through ordered steps 2–6.
-Start from `main` in `/home/stephen/Projects/astrolabe`; preserve the recovery tag
+Start from `main` in `~/Projects/astrolabe`; preserve the recovery tag
 and commit coherent implementation slices. Read `AGENTS.md`, this handoff, `plan.md`,
 `docs/astrolabe/rust-architecture.md`, `docs/rete/rete-design.md`, `docs/astrolabe/testing.md`, and the
 external harness's runtime instructions before implementation.

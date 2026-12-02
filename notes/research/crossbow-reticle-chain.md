@@ -1,6 +1,6 @@
 # Crossbow reticle chain (static research, 2026-11-04)
 
-Report: Manoir, no visible crossbow reticle; Stephen believes it projects on the aimed objects in world
+Report: Manoir, no visible crossbow reticle; UnderSampled believes it projects on the aimed objects in world
 space. Static only; nothing was run.
 
 ## Verdict
@@ -13,8 +13,8 @@ omission.
 
 ## What the original does
 
-Frames: `TestResults/stephen-linear-brigand-20261102/recording/frames/NNNNNN.png` (frame idx = events
-elapsed seconds minus 5). events.jsonl: Look key is `v` (keysym 118, code 55; Stephen rebinding of the
+Frames: `TestResults/*-linear-brigand-20261102/recording/frames/NNNNNN.png` (frame idx = events
+elapsed seconds minus 5). events.jsonl: Look key is `v` (keysym 118, code 55; UnderSampled rebinding of the
 Numpad0 default), aim windows 352.2-354.7 s (fire Space at 353.9) and 380.4-384.4 s. Z (122) selects the
 crossbow.
 - 000352: red ring-with-cross, about 10 px, on the far cliff wall just right of screen centre (520,388) on

@@ -21,7 +21,7 @@ can proceed independently. No broader roadmap execution order has been chosen.
 
 ## Starting state and required reading
 
-Repository: `/home/stephen/Projects/astrolabe`. Start from **the commit containing
+Repository: `~/Projects/astrolabe`. Start from **the commit containing
 this handoff**, which also checkpoints the required game code, fixture relocation,
 Load Game menu and recording design. Its preparation-time parent was
 `7caacd52bdb3d23c2250bf87ee367fd4d7754744`; that older commit alone is incomplete.
@@ -231,7 +231,7 @@ cargo fmt --all --check
 cargo clippy --workspace --locked --all-targets -- -D warnings
 python3 tools/test.py --area runtime --area comparison --offline --list
 python3 tools/test.py --area runtime --area comparison --offline
-python3 tools/test.py --area runtime --area comparison --local --offline --original-config /home/stephen/Projects/hype-harness/local/config.json
+python3 tools/test.py --area runtime --area comparison --local --offline --original-config ~/Projects/hype-harness/local/config.json
 ```
 
 Run the migrated behavior areas affected by extraction too; prove the full

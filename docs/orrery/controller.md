@@ -51,12 +51,12 @@ its game data and token stay untracked:
 
 ```sh
 cargo build -p orrery --release --locked --offline
-install -m 600 /dev/null /home/stephen/Projects/hype-harness/local/orrery-mcp-token
-openssl rand -hex 32 > /home/stephen/Projects/hype-harness/local/orrery-mcp-token
+install -m 600 /dev/null ../hype-harness/local/orrery-mcp-token
+openssl rand -hex 32 > ../hype-harness/local/orrery-mcp-token
 target/release/orrery mcp \
-  --config /home/stephen/Projects/hype-harness/local/config.json \
-  --token-file /home/stephen/Projects/hype-harness/local/orrery-mcp-token \
-  --runs /home/stephen/Projects/hype-harness/local/orrery-runs \
+  --config ../hype-harness/local/config.json \
+  --token-file ../hype-harness/local/orrery-mcp-token \
+  --runs ../hype-harness/local/orrery-runs \
   --port 18766
 ```
 
@@ -122,12 +122,12 @@ launch because it would flatten the save layout.
 ```sh
 cargo build --release --locked -p orrery
 target/release/orrery record-session \
-  --config /home/stephen/Projects/hype-harness/local/config.json \
+  --config ../hype-harness/local/config.json \
   --output TestResults/my-hype-recording \
   --title "Manor route" --description "Load the manor slot and move left" \
   --tag movement --seconds 90 --frame-ms 125
 target/release/orrery replay-session \
-  --config /home/stephen/Projects/hype-harness/local/config.json \
+  --config ../hype-harness/local/config.json \
   --recording TestResults/my-hype-recording/recording \
   --output TestResults/my-hype-replay
 ```
@@ -136,12 +136,12 @@ For a small recording that can be shared or committed, use `--mode input-only`:
 
 ```sh
 target/release/orrery record-session \
-  --config /home/stephen/Projects/hype-harness/local/config.json \
+  --config ../hype-harness/local/config.json \
   --output TestResults/my-input-run \
   --save-root /path/to/save-root-containing-SaveGame0 \
   --title "Manor route" --seconds 90 --mode input-only
 target/release/orrery replay-session \
-  --config /home/stephen/Projects/hype-harness/local/config.json \
+  --config ../hype-harness/local/config.json \
   --recording TestResults/my-input-run/recording \
   --save-root /path/to/save-root-containing-SaveGame0 \
   --output TestResults/my-full-recapture

@@ -115,7 +115,7 @@ DAT_00735060), +0x10 font ON (default DAT_00735064), +0x18 next item ("AnswerNex
 ## Port status and take evidence (2026-11-04)
 - Implemented in the importer, Godot export and ui/dialogue.gd + screen.gd; regression
   godot/tests/dialogue_answers.gd on the generated Wellet items.
-- Take stephen-linear-brigand-20261102, 583-591 s (30 Hz): pages, then "Would you like to?"
+- Take *-linear-brigand-20261102, 583-591 s (30 Hz): pages, then "Would you like to?"
   with Yes/No on the next rows; Down moves the bullet; No cuts the box at once and the next
   item (wellet_refus) fades in from zero over about 6 frames before its text. So a chained
   InitDraw does restart the fade; the "fade not reset" reading above is corrected.

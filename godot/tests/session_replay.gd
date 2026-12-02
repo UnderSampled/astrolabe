@@ -84,7 +84,7 @@ func x_keysym_to_godot(keysym: int) -> int:
         0x78, 0x58: return KEY_X
         0x7a, 0x5a: return KEY_Z
         0x63, 0x43: return KEY_C
-        # Stephen's take rebinds the aim key to v at 586 s; Insert is its default.
+        # UnderSampled's take rebinds the aim key to v at 586 s; Insert is its default.
         0x76, 0x56: return KEY_INSERT
         0xffe2: return KEY_SHIFT
         0xffe5: return KEY_CAPSLOCK

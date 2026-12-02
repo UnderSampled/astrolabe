@@ -65,7 +65,7 @@ This is ongoing milestone 6 work, not completed milestones 6 or 7.
 
 ## Original-engine observations during this work
 
-Harness run `/home/stephen/Projects/hype-harness/local/runs/20260912-161045` used
+Harness run `~/Projects/hype-harness/local/runs/20260912-161045` used
 the pinned English executable SHA-256
 `048ff4f4f0447a1f54a5a73ff588df78b484015c78df99a8f2d7acd3469df7da`
 and supplied save archive
@@ -159,7 +159,7 @@ above is the runtime reference, not acceptance of these generated fragments.
 
 ## Matched original-engine comparison and sprite/channel corrections
 
-The second MCP run, `/home/stephen/Projects/hype-harness/local/runs/20260912-170705`,
+The second MCP run, `~/Projects/hype-harness/local/runs/20260912-170705`,
 uses the same executable and English-save hashes recorded above. It loaded the
 supplied save into `manoir` (an extra Return at the save list was again needed),
 then used the logged level-navigation intervention to enter `astrolabe`. No
@@ -393,7 +393,7 @@ Sector implementation and original-engine comparison (2026-09-12):
   the level. The hero changed from source sector 12 to 13. Source coordinates
   changed from (-24.3552455902,-12.7951078415,-5.0605120659) to
   (-24.0554523468,-8.8576374054,-5.0755581856). Screenshot:
-  `/home/stephen/Projects/hype-harness/local/runs/20260912-181801/screen-1789251697831850858.png`.
+  `~/Projects/hype-harness/local/runs/20260912-181801/screen-1789251697831850858.png`.
 - The same endpoints in generated Godot find `world/1/13` on surface 0 of
   `world/1/12`, at fraction 0.5134422372 and Godot position
   (-24.20132,-5.068237,10.77344). Evidence:
@@ -500,7 +500,7 @@ not yet completed scene audio.
 The Hype MCP was used again with the same verified executable hash
 `048ff4f4f0447a1f54a5a73ff588df78b484015c78df99a8f2d7acd3469df7da` and
 English SaveGame0 fixture. Fresh run
-`/home/stephen/Projects/hype-harness/local/runs/20260912-185159` used PID 1108252
+`~/Projects/hype-harness/local/runs/20260912-185159` used PID 1108252
 (starttime 1576714). Initial menu input stopped on the existing-save selection;
 a screenshot confirmed the highlighted Gogoud's Manoir I slot, which was then
 loaded with Return. After verified phase 9/manoir and a four-second wait,

@@ -89,7 +89,7 @@ already collapsed by `NativeAnimation::value_track()`.
 Reproduce static inspection from this worktree:
 
 ```sh
-python3 tools/scene_loading_census.py /home/stephen/Projects/astrolabe/godot res://generated/hype/levels/manoir/level.tscn --output output/loading-static-20261009/manor-expanded-census.json
+python3 tools/scene_loading_census.py ~/Projects/astrolabe/godot res://generated/hype/levels/manoir/level.tscn --output output/loading-static-20261009/manor-expanded-census.json
 ```
 
 Local receipts are under `output/loading-static-20261009/`: `scene-census.json`,
@@ -130,7 +130,7 @@ behavior and initial editor-visible poses. No measured speedup or gameplay
 acceptance is claimed here.
 
 Luna's unchanged-content Load Game failure receipt is
-`/home/stephen/Projects/astrolabe/output/runtime-validation/luna-20261009/load-report.json`,
+`~/Projects/astrolabe/output/runtime-validation/luna-20261009/load-report.json`,
 on `12ad58ce`, Godot 4.7.2, manifest hash
 `2980c8f9c174c6137946a901d817b5bb8b197ca0abfad0546651fb10487de5cc`.
 It records these intervals:

@@ -12,7 +12,7 @@ full opening acceptance is not inferred from rehydration.
 
 Root content is rebuilt, but the complete opening is not accepted. Work is
 parked at the user's request; no next implementation batch is started here.
-The real launch path is `godot --path /home/stephen/Projects/astrolabe/godot`,
+The real launch path is `godot --path ~/Projects/astrolabe/godot`,
 whose entry is `res://game/bootstrap.tscn` and New Game uses the complete saved
 Manor scene. There is no separate showcase or source-state intervention.
 

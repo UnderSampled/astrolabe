@@ -11,7 +11,7 @@ under the required host privileges. A supervised Hype session has also completed
 the native replay and direct/reopened comparison checks, but the live physical
 consumer gate remains intentionally open. Preserve `disc/`, `output/`,
 `TestResults/`, reference submodules and the external
-`/home/stephen/Projects/hype-harness` installation.
+`~/Projects/hype-harness` installation.
 
 ## Resume here
 
@@ -146,7 +146,7 @@ stopped after their evidence was incorporated. Coordinate file ownership and
 freeze implementation during any supervised Hype validation.
 
 The preserved native fixture config is
-`/home/stephen/Projects/hype-harness/local/config.json`. Its EXE hash is
+`~/Projects/hype-harness/local/config.json`. Its EXE hash is
 `048ff4f4f0447a1f54a5a73ff588df78b484015c78df99a8f2d7acd3469df7da`;
 the supplied save archive hash is
 `877576b5867b5ad44b41dc4b72f6b70bc89dbe5e202c86817f2858948a1d634c`.

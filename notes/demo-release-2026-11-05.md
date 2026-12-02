@@ -94,7 +94,7 @@ user data, for example `XDG_DATA_HOME=$(mktemp -d) godot --path godot`.
 ## Closeout housekeeping
 
 - **Backups:** under `output/demo-closeout-20261105/`.
-  - `tracked/stephen-project.godot.patch`: Stephen's editor re-save of
+  - `tracked/*-project.godot.patch`: UnderSampled's editor re-save of
     `godot/project.godot`, now removed.
   - `tracked/worker-route-bot-wip.patch`: uncommitted route-bot
     work-in-progress (`godot/tests/route_bot.gd`, `tools/take_route.py`), now

@@ -24,7 +24,7 @@ Progress log. Assessment only: no commits, no source changes.
 - BLOCKER: suite build failed: tests/ui.rs:173 E0599 (Option<String>.chars). nextest uses --all-targets so every area is blocked at HEAD.
 - tree: reflink copy at astrolabe-review-20261101/tree (no output/TestResults/target-debug, no hype-harness sibling). Only delta vs repo: tests/ui.rs:173 compiles Option text. All suite results = HEAD+uncommitted edit+this one-line test fix. Repo itself untouched.
 - BLOCKER 2: manifest lacks 2 model::camera::tests; supervisor refuses unclassified tests. Patched in tree only (classified like sibling camera unit tests). Forced rebuild so CARGO_MANIFEST_DIR paths point at tree, not repo.
-- evidence: 172 supervisor reports in TestResults: 42 passed/100 failed/30 not_run; zero full local/release runs. Static-only commits since ~Oct 4; single real session 2026-10-09 FAILED at World154 magick guard (fix proposed, never applied?). Seconds-per-frame gameplay reported by Stephen; fixes shipped with no measurement.
+- evidence: 172 supervisor reports in TestResults: 42 passed/100 failed/30 not_run; zero full local/release runs. Static-only commits since ~Oct 4; single real session 2026-10-09 FAILED at World154 magick guard (fix proposed, never applied?). Seconds-per-frame gameplay reported by UnderSampled; fixes shipped with no measurement.
 - generated: 100.8k lines GDScript manor; fix/28.gd (player) 1.9MB; 8316 guard sites of which 150 are true compile gaps across 35 ops.
 - full local suite done: 3019s; 372 pass / 40 fail / 19 unavailable (original game, deliberately). All 7 Godot gameplay BDD scenarios fail. Triage in progress.
 - probe/play_probe.gd: real bootstrap route + physical keys; headless first, then GPU.
@@ -41,7 +41,7 @@ Progress log. Assessment only: no commits, no source changes.
 - +Cond123 throwaway patch: 371/41/19, 3076s. Fixed 0 suite tests, though the game went from dead player to intro acceptance passing. 2 turn_tests still fail only because the throwaway patch does not round-trip; native_source_fades failed in this run only (flaky or order-dependent, not investigated).
 - Real route on patched copy, RTX 5080: New Game acceptance PASSED 201s; load ready ~15.6s; walk, run, turn, sword draw and swing, inventory work at 60fps. Jump (Ctrl) kills the player Brain at the particle enable guard (cause inside set_generator_enabled not traced). F5 save: no save file found, unconfirmed. Crossbow, Fire, damage, audio, comparison with original: not tested.
 - Default `--local` budget is 1800s; a full run needs ~3050s, so the documented command would time out.
-- Repo unchanged except Stephen's new_game.rs edit; target/validation rebuilt. Nothing touched the install or Hermes data (one exception: harness task output logs live under ~/.hermes/cache/scratch by Claude Code default).
+- Repo unchanged except UnderSampled's new_game.rs edit; target/validation rebuilt. Nothing touched the install or Hermes data (one exception: harness task output logs live under ~/.hermes/cache/scratch by Claude Code default).
 - Generated: 9.7G apparent in astrolabe-review-20261101, about 1G real (free 95G -> 94G; reflinks). Safe to delete.
 - Probe and evidence: astrolabe-review-20261101/probe/, screenshots in p-new, p-controls2, accept.
 
@@ -55,7 +55,7 @@ Progress log. Assessment only: no commits, no source changes.
 - Install hash check: 987 files identical before/after. Saves untouched; daemon untouched; repo unchanged. Sandbox used only reflink prefix copy. Disk: orig ~1G apparent incl 134M mem.pkl.
 - Recommendation change: M2 gate = intro acceptance + controls probe + comparison_original, ~5 min, run at merge only, fixed size; don't port the 7 BDD scenarios yet. M3: state checks via Orrery instead of recordings.
 
-## Implementation phase (Stephen go-ahead)
+## Implementation phase (UnderSampled go-ahead)
 - branch play-first-gate; Cond123 now Option, Rete 64; hype-ai-api.tsv lists Cond123 with empty signature (corroborates live).
 - stand-in system, restore hook, controls_probe, tools/gate.py added; running first gate.
 - committed 6 commits after watchdog kill; intro gate check had passed in killed run
@@ -71,9 +71,9 @@ Progress log. Assessment only: no commits, no source changes.
 - Install hash unchanged (987 files) after gates.
 
 ## Milestone 2
-- Stephen: saves = converter to Godot key:value format proving meaning of each key; merge to main; work on main, no branches.
+- UnderSampled: saves = converter to Godot key:value format proving meaning of each key; merge to main; work on main, no branches.
 - merged play-first-gate to main after clean gate; working on main now
-- Overnight goal (Stephen): fully working Manoir; checklists (asset schema, save fields, AI functions, behaviors tested against Orrery) plus fidelity. Haiku subagents for Orrery/Godot runs. Commit to main.
+- Overnight goal (UnderSampled): fully working Manoir; checklists (asset schema, save fields, AI functions, behaviors tested against Orrery) plus fidelity. Haiku subagents for Orrery/Godot runs. Commit to main.
 - Converter: SaveGame0.cfg 1534 records: verified 5, source 627, unknown 902, unmapped 0. Format: ConfigFile.
 - behaviors first pass: original spends first seconds after load in entry sequence actions 343,322 normals 16,91,4 ignoring keys; port skips it. fire_cast probe produced nothing.
 - behaviors: 9/11 match Orrery after entry fix; sword/crossbow attack go to normal 81 instead of 29/17 (bug).
@@ -122,7 +122,7 @@ Modulus and Inv_Unselect compiled, committed 7036b19 (SCHEMA 67, INTERFACE 90); 
 ## Route interim (2026-11-02)
 Crossbow first arm registers. Stairs snap (3eb77a2) fixed the behavior 48 handover: 8 of 8 runs. Save unknowns 573. Stage-by-stage route work continues in a new agent: crossbow arm 2, magic, key, gates, damage, death, exit.
 
-Stephen: no per-stage parity scenarios; Orrery only when needed to settle a behaviour. Exploratory placement in the disposable original was dropped and left no repo change. For later, if ever needed: writing the transform alone does not stick; the engine rebuilds it.
+UnderSampled: no per-stage parity scenarios; Orrery only when needed to settle a behaviour. Exploratory placement in the disposable original was dropped and left no repo change. For later, if ever needed: writing the transform alone does not stick; the engine rebuilds it.
 
 Gate restructured: controls, route (save_exit), original; 111s. Intro via route_check --full.
 
@@ -133,7 +133,7 @@ Step 1: Global (fix perso 15) was a plain Node3D with automatic=false, so its AI
 Step 2: route_check --full all ok first attempt (12 stages incl intro).
 Step 3: original intro captured (tools/intro_compare.py, 1 Hz; 35 Hz sampling slows the game 2.4x). Sequences, camera shots and final state match. Fixed: Gogoud had no dynamics so his walk-off finished instantly; empty object HUD frame hidden. Open: voice waits 1.1x longer in original (Wine audio suspected; clips play true length in port); Hype 0.86 higher before the transformation, unseen. Oct 3 report failure was only the recorder rejecting ffmpeg exit 0.
 Step 4: recording reviewed, no launches: ready for inputs; see final report.
-Step 5: fall death proven to game over (fall_death); game-over hold needs rendering, headless stalls by design. Barrels proven in port, not compared (training yard placement doesn't hold). Mixing measured for the first time: non-eligible Micro (cameras) holds its selected pose, INTERFACE 92, fixes silent gogood_texte1a. Next: background -9 dB between intro lines; camera procs 4-153/143/154/150/175 need typing and semantics from 00546510, 00547620; session_replay needs re-basing on manoir entry before Stephen's route.
+Step 5: fall death proven to game over (fall_death); game-over hold needs rendering, headless stalls by design. Barrels proven in port, not compared (training yard placement doesn't hold). Mixing measured for the first time: non-eligible Micro (cameras) holds its selected pose, INTERFACE 92, fixes silent gogood_texte1a. Next: background -9 dB between intro lines; camera procs 4-153/143/154/150/175 need typing and semantics from 00546510, 00547620; session_replay needs re-basing on manoir entry before UnderSampled's route.
 
 ## Session 2026-11-02 (second round)
 1 replay anchored on menu and manoir entry; full recording needed. 2 full route ok. 3 ChangeAngle, ChangeDistance, getters real (78a8f4f), 105 stand-in sites left. 4 sector activation tried, reverted (Hype stuck in n48 on save_exit; actor match no better). Collision lists also per sector: why placement falls. 5 Fire cast sets dsg_32, dummy skips damage: source-settled. Yard unreachable by placement. 6 bed -42 dB: music within 2 dB, ambience -65/-73, source unknown. Actors dark in cutscenes: tried ambient follow, omni_attenuation 0, per-pixel: no change, reverted. Next suspect 8 lights per object in compatibility.
@@ -159,7 +159,7 @@ Recording prepared in ~/Projects/recording, not launched. Recorder fix (window c
 
 ## Session 2026-11-02 (take analysis)
 1 Recorder: actor reads no longer stop the game. Dropouts 419 flagged 10 ms windows a minute to 0; read 44 ms to 0.39 ms median, 97 samples, 0 gaps.
-Stephen's bugs: billboards lost by the parity shader variant, fixed; Hype's voice silenced by distance to held Micro, speech now non-positional, gain fitted; HUD frames and armor added; magic ring not done. Soak 6.5 min 60 FPS, RSS flat: low FPS not a time-based decay.
+UnderSampled's bugs: billboards lost by the parity shader variant, fixed; Hype's voice silenced by distance to held Micro, speech now non-positional, gain fitted; HUD frames and armor added; magic ring not done. Soak 6.5 min 60 FPS, RSS flat: low FPS not a time-based decay.
 Face 0.55: it is a sprite; 00491f70 sprite branch has no cosine. Applied, not re-measured.
 Corner: contact normal nz 0.515 to 0.58 on an edge, above Hype's slope_limit 0.5; port's 45 degree floor is nz 0.707.
 2 Replay: intro gap 0.0 to 147 s; splits at control return. Resync run valid to 464 s only: port left for Brigand about 5 s early, then stayed there. Census: 3 to 5 of 71 actors change in 4 s. Fixed cameras, load/save and return not compared.
@@ -177,17 +177,17 @@ Byte coverage committed: Manoir 73.7% interpreted, 25.8% untouched; Brigand 78.7
 Replay: no late inputs now. Next divergence 163.6 to 164.1 s: original plays turn actions 200/201 (yaw +32), port goes to run 92 (+14 to 22); paths 6 units apart by 172, original's stairs walk n49 triggers at y 141, port misses it. Port behavior difference, not harness.
 Correction: 200/201 are Hype's sword draw (dsg_162), not turns, and the port plays them. Original turn rate measured at 158 deg/s standing, walking and running (data 160). Stairs miss is heading drift over 171 to 173 s under 0.5 s sampling; resync replay next.
 Textures: 903 source mip chains were ImageTexture .tres with embedded images (86.7 MB, since eab0f77); base PNGs were already imported. Now .mips.dds, loaded natively with exact levels (49a39c2). Export preset added; export templates not installed, measured with --export-pack plus the system binary. Load Game/Brigand: pack 5.9/6.9 s before, 6.1/6.7 after; project 12.6/12.7 before, 8.2/9.9 after. Gate passed 150s.
-Stephen's pickup freeze: Hype normal 36 returned at a SetActionReturn policy 0 stand-in; decomp shows policy 0 means continue. Compiled as sequence (b9132f2), 37 sites. Comparison running.
+UnderSampled's pickup freeze: Hype normal 36 returned at a SetActionReturn policy 0 stand-in; decomp shows policy 0 means continue. Compiled as sequence (b9132f2), 37 sites. Comparison running.
 Resync replay (pose snap every 3 s): port follows the stairs walk (177 s n49 matches), training and Gogoud to 329 s. Behavior gaps: 222 to 237 s port held in n28 while the original is free (n21 jump); 267 to 277 s original plays n78/n90 (actions 370, 362) and the port stays n4; after 340 s port Hype stays at (-2.1, 152.6) in n4 a28 and ignores input for the rest of the take. Not yet diagnosed.
-Stephen's bugs: (1) flasks and barrels start at the file position in both engines and never move in the original (Orrery); the port's barrel Fire run produced no drop, so the floating potion is not reproduced. (2) Crossbow: natural training from the original save creates bolts that hit the mannequin in the port; not reproduced. (3) Pickup: SetActionReturn fix removes the normal 36 lock; the item camera (iCamera_HypePrendObjet, models 703 and 868) still hits the SetCameraPosition stand-in. Bridge flask is not collectable from the save in either engine.
+UnderSampled's bugs: (1) flasks and barrels start at the file position in both engines and never move in the original (Orrery); the port's barrel Fire run produced no drop, so the floating potion is not reproduced. (2) Crossbow: natural training from the original save creates bolts that hit the mannequin in the port; not reproduced. (3) Pickup: SetActionReturn fix removes the normal 36 lock; the item camera (iCamera_HypePrendObjet, models 703 and 868) still hits the SetCameraPosition stand-in. Bridge flask is not collectable from the save in either engine.
 
-## Session 2026-11-03 (Stephen's bugs, export profile)
-Floating potion: the barrels drop nothing in either engine (designer value 4 is 0 in the original, Orrery) and Stephen's video shows staves only. The orb that floats is Gogoud's magic orb (iIcons_Manoir); it floats in the original too (route take 263 s). Forced drop found a real bug: generated items had no contact and fell through the floor; point-contact stand-in (f93e2e3), drop now rests.
+## Session 2026-11-03 (UnderSampled's bugs, export profile)
+Floating potion: the barrels drop nothing in either engine (designer value 4 is 0 in the original, Orrery) and UnderSampled's video shows staves only. The orb that floats is Gogoud's magic orb (iIcons_Manoir); it floats in the original too (route take 263 s). Forced drop found a real bug: generated items had no contact and fell through the floor; point-contact stand-in (f93e2e3), drop now rests.
 Crossbow: in the linear take the original selects the crossbow with 10 bolts. Replays of both takes diverge in Gogoud's training sequence, not ammo: route take h7, the port gives the crossbow 24 s early and later counts the crossbow hit as the wrong mannequin (Gogoud normal 6, mauvais_mannequin). Linear-take replay ended inputs at 143 s (UNTIL too short); not conclusive. Open.
 Pickup cutscene: the original's is n33 -> n78 -> n90 (14 s, "master of Focus Magicum: Javelin"), driven by iIcons_Manoir (868) and its camera iCamera_HypePrendObjet, already compiled with real camera calls. Not reached in the port: the orb only appears after the crossbow stage, which diverges. Save0 is post-training, so routes from it cannot test this.
 Export profile (pack, Manoir Load Game): cold 5.8 to 6.2 s = 3.8 to 4.0 level load (closure: PackedScene 4.5 s single-thread incl. level.tscn 1.9, Hype 1.5; GDScript compile 2.3 even tokenized; Hype animation libraries 0.7 s each, two copies), instantiate 0.12, tree 0.19, first frames 1.5 to 1.7 (shader compile). Warm shader cache: 4.15 to 4.2 s, Brigand 6.2 to 6.3.
 Inventory/menu checklist written from UI-scope byte coverage.
-Training divergence: not a Gogoud bug. Port training from New Game (closed loop, training_orb.json) follows the original's order through sword, bolts, crossbow, mannequin03, orb walk and the Focus Magicum cutscene (33/78/90, 362 at +6.5 s and 90 at +8.5 s in both). Stephen's crossbow bug: Gogoud's crossbow stage has i_Event_Fleches drop bolts when Hype has none; the drop fell through the floor before f93e2e3, so Hype dry-fired. The 222/267 s replay splits were open-loop sword aim (hits landed on the body, not the arms). Correction: "Gogoud hands the crossbow over 24 s early" was a misread.
+Training divergence: not a Gogoud bug. Port training from New Game (closed loop, training_orb.json) follows the original's order through sword, bolts, crossbow, mannequin03, orb walk and the Focus Magicum cutscene (33/78/90, 362 at +6.5 s and 90 at +8.5 s in both). UnderSampled's crossbow bug: Gogoud's crossbow stage has i_Event_Fleches drop bolts when Hype has none; the drop fell through the floor before f93e2e3, so Hype dry-fired. The 222/267 s replay splits were open-loop sword aim (hits landed on the body, not the arms). Correction: "Gogoud hands the crossbow over 24 s early" was a misread.
 Replay with the fix (h8, resync 3 s): matches to 412 s including orb and Fire; the 340 s stall is gone. Next divergence 360 to 370 s: port Hype falls off the bridge (n92) where the original runs across; resync recovers by 380.
 Root rotation: source applies per-frame motion rotation (004436c0/00435db0), the port ignores it. The standing sword swing has none (original measured 0 deg), so not a factor here; not implemented.
 Unequip from 0041d010 (a116696); letterbox dialogue x fixed (d9a23dc). Gate passed 154 s.
@@ -201,7 +201,7 @@ Round (statue, walk, exit lock, cameras, Brigand): items 1-3 were replay harness
 - HUD (12a9b51): enemy-meter frame (Fix panel 1) shown while any row is active; bars match the take within 2 px; both meter timeouts read from the exe (5000 ms). Bolt count at the source anchor plus a measured stand-in offset for FON's 3D projection, within 1 px.
 - Magic ring: analysed, not implemented. Spell slots (0043a450) plus the MP arc, a 9-vertex fan object (0043a6a0/00439e50). Details in manoir-checklist.md.
 - Preload wobble: not import-cache ordering and not regeneration-related. Fresh regeneration then gate passed. Gate route alone failed 1 of 6 (Manoir Gogoud sound events, during a concurrent Godot run); direct route bot 12 of 12. It is a rare threaded script-preload parse failure. Initial loads now retry as transitions already did (b74d1dd), but a failure that still yields a loaded scene leaves that script broken, so the gate stays strict. Regenerating a shared change needs Brigand's selection dropped from the manifest first: prepare-game and port each refuse to change a file another level owns.
-- Floating flask (Stephen's correction): iFioleBleue_NearBrigand matches the original live within 2 px. iFiole_Pont floats 0.78 in the port, consistent with its data; no original view yet (needs an original New Game to the bridge).
+- Floating flask (UnderSampled's correction): iFioleBleue_NearBrigand matches the original live within 2 px. iFiole_Pont floats 0.78 in the port, consistent with its data; no original view yet (needs an original New Game to the bridge).
 - Not started: camera Type3 multi-contact slide.
 
 ## 2026-11-03 round 2 (load stall, policies, wolves)

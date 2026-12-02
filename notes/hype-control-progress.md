@@ -159,7 +159,7 @@ wrap. This uses native resources, not source-frame evaluation at runtime.
 ## Original-game observations
 
 Current comparison run:
-`/home/stephen/Projects/hype-harness/local/runs/20260914-003635/`.
+`~/Projects/hype-harness/local/runs/20260914-003635/`.
 The persistent Hype MCP loaded English SaveGame0 normally into `manoir`.
 Executable SHA-256:
 `048ff4f4f0447a1f54a5a73ff588df78b484015c78df99a8f2d7acd3469df7da`.

@@ -113,7 +113,7 @@ Receipts: `output/loading-static-20261009/manor-bank-projection.json` and
 `hype-bank-projection.json`. Reproduce the Manor census without Godot:
 
 ```sh
-python3 tools/scene_loading_census.py /home/stephen/Projects/astrolabe/godot res://generated/hype/levels/manoir/level.tscn --output output/loading-static-20261009/manor-bank-projection.json
+python3 tools/scene_loading_census.py ~/Projects/astrolabe/godot res://generated/hype/levels/manoir/level.tscn --output output/loading-static-20261009/manor-bank-projection.json
 ```
 
 Luna's current **pre-change** baseline is

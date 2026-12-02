@@ -1,7 +1,7 @@
 # Main New Game and maintained UI integration, 2026-10-03
 
 Normal authored New Game is the actual game entry and canonical intro acceptance
-start. Stephen observed Gogoud complete his first path in that game, then stall.
+start. UnderSampled observed Gogoud complete his first path in that game, then stall.
 V4's early assertion stopped automated observation before the walk; it did not
 establish that the actor failed to walk. Full acceptance remains the unskipped
 [original sequence and gameplay return](./manor-intro-reference-2026-10-03.md),

@@ -1,6 +1,6 @@
 # Normal New Game integration and acceptance, 2026-10-03
 
-Stephen confirmed that this authored New Game entry is the actual game and the
+UnderSampled confirmed that this authored New Game entry is the actual game and the
 canonical start for Godot intro parity. Compare its full imported AI path with
 the unskipped [original reference](./manor-intro-reference-2026-10-03.md) through
 the recorded return to gameplay. Component/excerpt checks remain diagnostics.
@@ -11,7 +11,7 @@ they do not define a separate game or the current acceptance target. Existing
 `game/demo.*` paths are historical session filenames.
 
 
-Stephen requested a way to see the current buggy opening without waiting for
+UnderSampled requested a way to see the current buggy opening without waiting for
 complete cinematic/UI fidelity. The existing menu now adds **New Game**, entering
 `game/new_game.tscn`, an inherited ordinary `game/demo.tscn` session. Load Game
 keeps its default focus, cached resources, measured save fixture and supported
@@ -103,7 +103,7 @@ A read-only receipt audit found 395 changed generated files: one scene, 32 mesh
 resources and 362 import sidecars (2,971,368 bytes), all in the sole manor selection.
 The receipt alone does not reconstruct the intent of their edits. No authored
 game/support file is part of that changed set. Exact hashes and paths are in
-`TestResults/new-game-gogoud-stale-assets-static-sol-20261003.json`. Stephen said
+`TestResults/new-game-gogoud-stale-assets-static-sol-20261003.json`. UnderSampled said
 he has no edits to keep and authorized replacement with a reversible backup.
 All 395 changed files and the original receipt are copied and hash-verified under
 `output/archived-godot-manor-edits-20261003-pre-gogoud/`. A complete generated-tree

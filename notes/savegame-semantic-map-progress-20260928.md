@@ -13,7 +13,7 @@ cargo run -p orrery --locked --offline -- save-source-join reference/Savefile_EN
   --game disc --level manoir \
   --output output/savegame-semantic-map/manoir-allocation-joins.json
 python3 tools/save_semantics.py \
-  --config /home/stephen/Projects/hype-harness/local/config.json \
+  --config ~/Projects/hype-harness/local/config.json \
   --inspection output/savegame-semantic-map/baseline-inspect.json \
   --allocation-joins output/savegame-semantic-map/manoir-allocation-joins.json \
   --live-registry output/savegame-semantic-map/registry-live-final-validated/save_registry.json \
@@ -31,7 +31,7 @@ by Orrery's private original-game inspection. Its sibling `worker.json`
 records the reached phase/level and pinned executable/fixture hashes, which
 the catalogue generator checks before incorporating registration evidence.
 Recreate that snapshot with `target/release/orrery inspect-original --config
-/home/stephen/Projects/hype-harness/local/config.json --output
+~/Projects/hype-harness/local/config.json --output
 output/savegame-semantic-map/<new-evidence-directory>` using the approved
 private Gamescope runtime path. Each output directory must be new.
 

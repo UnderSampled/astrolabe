@@ -1,8 +1,8 @@
 # Route bot state (2026-11-04, paused for an architecture redesign)
 
 The closed-loop follow bot (`godot/tests/route_bot.gd` `follow` step, routes from
-`tools/take_route.py`) drives the port along Stephen's take
-`stephen-linear-brigand-20261102` from New Game toward the Manoir exit
+`tools/take_route.py`) drives the port along UnderSampled's take
+`*-linear-brigand-20261102` from New Game toward the Manoir exit
 (about 322.6 s take time). It has not yet reached the exit transition cleanly in
 any run; training completion is the blocker.
 
@@ -29,7 +29,7 @@ any run; training completion is the blocker.
   mannequins, Hype stage flags, open dialogue), `NORMAL`, `KEY`, `SPOT`,
   `SKIP`, `SELECT`, `BOLT` (per-tick crossbow bolts), `MOTION`.
 - Runs: `astrolabe-session-20261102/bot/run.sh` (moved 2026-11-13 to `output/retired-development/siblings/astrolabe-session-20261102/bot/run.sh`) (headless gamescope) and
-  `vrun.sh` (visible window on Stephen's session, real audio, ASTROLABE_PERF=1,
+  `vrun.sh` (visible window on UnderSampled's session, real audio, ASTROLABE_PERF=1,
   persistent shader cache).
 
 ## What doesn't, and why

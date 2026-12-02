@@ -152,7 +152,7 @@ remain ignored and local.
 Launch the actual prepared game normally:
 
 ```sh
-godot --path /home/stephen/Projects/astrolabe/godot
+godot --path ~/Projects/astrolabe/godot
 ```
 
 Its entry remains `res://game/bootstrap.tscn`; both New Game and Load Game use

@@ -124,7 +124,7 @@ and override the fourth diffuse component to full alpha. This narrows the
 fourth-channel uncertainty for these calls; it does not establish every
 lighting-context input or VisualMaterial sharing outside the target set. The
 The live installed English executable at
-`/home/stephen/Games/hype-the-time-quest-win32/drive_c/Games/Hype/MaiDFXvr_bleu.exe`
+`~/Games/hype-the-time-quest-win32/drive_c/Games/Hype/MaiDFXvr_bleu.exe`
 has SHA-256 `048ff4f4f0447a1f54a5a73ff588df78b484015c78df99a8f2d7acd3469df7da`.
 Its `.text` slices for the raw237 case, packed-byte helper, diffuse setter,
 material draw, and actor RLI computation are byte-identical to the pinned

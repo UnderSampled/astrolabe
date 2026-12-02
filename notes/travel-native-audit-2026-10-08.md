@@ -16,14 +16,14 @@ versions and actual-game acceptance remain lead-owned.
 Raymap's `AITypes_Hype.cs` supplies the practical catalogue names. Original
 function exports and static PE instructions resolve behavior and ABI. The
 meta30 clean-C checkpoint is `54d76b0c01d565a11cb871bedeeccf740fb1ed1b`, read from
-`/home/stephen/Documents/Codex/2026-10-08/task-15/hype-sol-interpreter/`:
+`~/Documents/Codex/2026-10-08/task-15/hype-sol-interpreter/`:
 `src/ai/waypoint_meta_wrappers.c` and `include/hype/ai/waypoint_meta.h`.
 The subsequent meta19/32/33 checkpoint is
 `562aed54203db63d2a0295f7e67eb3656b18bd69`, in the same checkout,
 `src/ai/waypoint_meta_parameter_capture.c` and `waypoint_meta_position.c`.
 The complete point/way progress checkpoint is
 `933b8f31ebc84b9d445248def7e80ddfd08b5479`, read from
-`/home/stephen/Documents/Codex/2026-10-08/task-13/hype-sol-core/`:
+`~/Documents/Codex/2026-10-08/task-13/hype-sol-core/`:
 `src/ai/waypoint_motion.c`, `src/waypoint/waypoint_progress.c` and
 `movement_dependencies.c`. Its StaticLine dispatch checkpoint is
 `288ec333edcfb4f7ea9376c92bebfd34eaf79fad`, `src/waypoint/link_sampling.c`.

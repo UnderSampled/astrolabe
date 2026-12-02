@@ -147,7 +147,7 @@ mask, layer and activation all match the source data.
      (H:20515) clears `dsg_70` and returns to 48.
    - `source_inventory_add_object` (K:856), Hype `dsg_97` = item id (21).
 
-   Stephen's "Gogoud gives the key" is the Normal19 activation placing the key at Hype.
+   UnderSampled's "Gogoud gives the key" is the Normal19 activation placing the key at Hype.
 
 Things a bot or the port can miss:
 - Dialogue must complete (Normal19 exists only through it). Aborting or skipping the

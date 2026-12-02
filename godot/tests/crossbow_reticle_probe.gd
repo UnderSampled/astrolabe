@@ -1,5 +1,5 @@
 extends SceneTree
-## Stephen's 2026-11-04 report: no visible crossbow reticle in the Manoir.
+## UnderSampled's 2026-11-04 report: no visible crossbow reticle in the Manoir.
 ## The real game: bootstrap, Load Game of the converted reference save
 ## (original:SaveGame0.cfg, Hype owns the crossbow), the session and its HUD.
 ## The test pages the load-in dialogue until Hype holds on-foot control, then

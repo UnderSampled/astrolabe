@@ -1,7 +1,7 @@
 # Brigand wolves and bats: static chain trace
 
 Static research, 2026-11-04, worktree brigand-regressions-20261104 at 02e0f42. Generated GDScript is the
-installed build under /home/stephen/Projects/astrolabe/godot/generated/hype/levels/brigand (G below).
+installed build under ~/Projects/astrolabe/godot/generated/hype/levels/brigand (G below).
 Nothing was run. Game runs non-strict (godot/game/bootstrap.gd:33), so `fail_unsupported` only records a
 "guard" stand-in and the generated `if strict_unsupported: return` does not return
 (godot/addons/astrolabe/behavior/behavior.gd:165-181); `stand_in()` returns false and the call is skipped.
@@ -135,7 +135,7 @@ LevelTransition into Brigand, a debug start 12 m from wolf 1 that also opens the
 pickup, paged with Button_Hit as in the take at about 341 s):
 
 - Installed 02e0f42: both wolves 4, 7, 1 (pursue to 8 m), then the 0/12 loop. They strafe out
-  to about 16 m and never attack. That is Stephen's "wolves did not move to attack".
+  to about 16 m and never attack. That is UnderSampled's "wolves did not move to attack".
 - First divergence confirmed: rule 1 of normal 0 is `Func_DistanceXZToPerso(dsg_35) < 3`. dsg_35 is
   the wolves' tree I_Brigand1_ArbreLoups. Handler 0x537aa0 has the same operand path as
   00537c20 (0x522610 with the owner as caller, then 0x438e00, then 0x52ea00, selector 3 instead of 7;

@@ -24,7 +24,7 @@ near plane 0.25 and far plane 10000. At saved idle the camera was
 camera offset rotated with the actor and remained 3.3433 units behind and
 2.8344 above. The recorded camera basis aims at about 1.816 units above the
 actor. The source idle screenshot is
-`/home/stephen/Projects/hype-harness/local/orrery-runs/run-1790230129874423799/screen-1790230162225988151.png`.
+`~/Projects/hype-harness/local/orrery-runs/run-1790230129874423799/screen-1790230162225988151.png`.
 
 A short forward pulse showed more than a rigid orbit: camera range from Hype
 was 5.118 units on release, 4.989 at +350 ms, and 4.848 at +1100 ms, then
@@ -32,7 +32,7 @@ stable. The latter pose is about 3.822 units behind and 2.982 units above Hype,
 still aimed at roughly the same height. This may reflect an obstacle limit,
 target-follow lag or a changed desired distance; the record alone does not
 distinguish them. The time series is in the second Orrery run at
-`/home/stephen/Projects/hype-harness/local/orrery-runs/run-1790230358883261554/`.
+`~/Projects/hype-harness/local/orrery-runs/run-1790230358883261554/`.
 These are stopped-byte observations, and their screenshots were independent
 captures, so exact frame pairing is not yet verified.
 

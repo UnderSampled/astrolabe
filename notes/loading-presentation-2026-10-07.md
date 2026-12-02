@@ -53,7 +53,7 @@ The decompilation input
 `reference/hype_patch/MaiDFXvr_bleu.exe` hashes to
 `ed105a423f6e1bcf0460aa8f7357e2bae3783ca8aadfff8ef8a13b93d967d97d`, while the
 private installed executable at
-`/home/stephen/Games/hype-the-time-quest-win32/drive_c/Games/Hype/MaiDFXvr_bleu.exe`
+`~/Games/hype-the-time-quest-win32/drive_c/Games/Hype/MaiDFXvr_bleu.exe`
 hashes to `048ff4f4f0447a1f54a5a73ff588df78b484015c78df99a8f2d7acd3469df7da`.
 Although the complete executable hashes differ, `objdump` disassembly matched
 byte-for-byte at the relevant installed/decompiled virtual-address ranges

@@ -15,8 +15,8 @@ patches, recovery refs, branch list and broken-ref diagnostic are in
   `git for-each-ref` reports no broken refs, and `git refs verify` passes.
 - **Held, uncommitted and untouched:** `godot/project.godot`. It is an editor
   re-save: sections reordered and `export/convert_text_resources_to_binary=true`
-  removed, the same shape as the closeout's `stephen-project.godot.patch`.
-  Stephen decides.
+  removed, the same shape as the closeout's `*-project.godot.patch`.
+  UnderSampled decides.
 - **Route-bot `--aim` WIP:** not applied to `main`. The original stays at
   `output/demo-closeout-20261105/tracked/worker-route-bot-wip.patch`. A
   byte-identical archival copy is tracked at
@@ -32,9 +32,9 @@ patches, recovery refs, branch list and broken-ref diagnostic are in
 
 ## Broken ref quarantine (authorized)
 
-Stephen authorized quarantining this one file. The pre-checks all passed:
+UnderSampled authorized quarantining this one file. The pre-checks all passed:
 
-- canonical gitdir `/home/stephen/Projects/astrolabe/.git`, and the file's
+- canonical gitdir `~/Projects/astrolabe/.git`, and the file's
   realpath lies under `.git/refs/codex/turn-diffs/`
 - regular file, not a symlink, 0 bytes
 - not in `packed-refs`, and no reflog file
@@ -97,9 +97,9 @@ continues the decompilation would need it as its own GitHub repo (clean,
 and the profile executables, `evidence/*.asm`) are ignored and would need a
 separate transfer. It was left untouched.
 
-## Push readiness and commands for Stephen (not run)
+## Push readiness and commands for UnderSampled (not run)
 
-- **Ready now:** `git -C /home/stephen/Projects/astrolabe push origin main`
+- **Ready now:** `git -C ~/Projects/astrolabe push origin main`
   publishes the three receipt and archive commits.
 - **Optional (C# research references only):** to make
   `git submodule update --init` work on fresh clones for the two
@@ -193,7 +193,7 @@ re-checked unchanged after deletion.
 
 ## Sandbox game copy
 
-`sandbox:/home/stephen/hype` matches `disc/` exactly: 1,448 files, no
+The owner account's `~/hype` on Sandbox matches `disc/` exactly: 1,448 files, no
 symlinks, and the same manifest. The manifest is
 `LC_ALL=C find . -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum`,
 whose digest is `6ae54490...7e3332` (the earlier `8aae2dbc...` used en_US

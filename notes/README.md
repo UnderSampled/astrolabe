@@ -9,7 +9,7 @@
 The [review and working sessions 2026-11-01 to 04](review-and-sessions-2026-11-01.md)
 records the 2026-11-01 regression review, the Cond123 dead-player root cause,
 milestone 2/3 progress, frame-rate and load causes, take/replay divergences
-and Stephen's reported bugs, as a dated log.
+and UnderSampled's reported bugs, as a dated log.
 
 The [audio request scope and completion handoff](audio-channel-semantics-2026-10-09.md)
 records source module isolation, deferred speech completion, entrance-gate loop

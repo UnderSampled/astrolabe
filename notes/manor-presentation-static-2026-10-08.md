@@ -89,7 +89,7 @@ presentation lifecycle, without a second source script scheduler.
   `theme_request.c`, `theme_parts.c`, `resource_transition.c`,
   `request_playback_position.c`, `resource_playback_position.c`; and
   `src/render/snapshot_fade.c`, `fade_draw.c` in
-  `/home/stephen/Projects/hype-decomp`.
+  `~/Projects/hype-decomp`.
 - Original Ghidra exports for `0056c2d0`, `0056cb10`, `0056cc70`,
   `0056c690`, `0056e510`, `0056e840`, `004ecb60`, `004f45e0`, `004f4630`,
   `004f6620`, `004f6660`, `004f72b0` and `004f7380`.
@@ -198,7 +198,7 @@ shared-declaration and coverage integration.
 
 The source translator subsequently delivered camera reset commit `d9b1c9d` on
 `reconstruction/sol-manor-presentation-task19`, checkout
-`/home/stephen/Documents/Codex/2026-10-08/task-19/hype-presentation`.
+`~/Documents/Codex/2026-10-08/task-19/hype-presentation`.
 `src/camera/camera_initial_reset.c` restores the41-word initial parameters,
 clears ordered component fields and raw bounds, and **retains the target**.
 This confirms the reset interpretation and is handed to the training worker,

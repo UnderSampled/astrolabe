@@ -432,7 +432,7 @@ session instances that same native CanvasLayer scene.
 
 The complete Proc141 source was subsequently read at original-engine commit
 `d93d30ffe7a46271338a3a677a72003883b9c245` in the read-only
-`/home/stephen/Documents/Codex/2026-10-08/task-19/hype-presentation` checkout:
+`~/Documents/Codex/2026-10-08/task-19/hype-presentation` checkout:
 `src/camera/camera_change_procedure.c`, `camera_viewport_records.c`, their
 `include/hype/camera/viewport_selection.h` and the camera-change handoff. Its
 full dispatcher and three viewport helpers corroborate operand order, initial

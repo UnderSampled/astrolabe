@@ -5,7 +5,7 @@ integration and acceptance start for comparison with this take. Run its complete
 imported AI through the endpoint below; isolated or excerpt fixtures provide
 diagnostics only. The game is the existing authored Godot project.
 
-Stephen's second human take defines the current in-engine intro endpoint. He
+UnderSampled's second human take defines the current in-engine intro endpoint. He
 selected New Game, skipped no dialogue, supplied no input during the cutscene,
 and closed the game after the normal gameplay view returned. The proposed
 fast-skip/training third take was cancelled; training is not part of this proof.
@@ -70,7 +70,7 @@ Derived inspection artifacts are outside the original recording:
 modified. Camera parameters/movement, Hype initialization, transformation
 presentation and dialogue remain native Godot implementation gaps. The previous
 Gogoud route pass covers only its component. Systems untestable in manor may be
-deferred/no-op under Stephen's general scope instruction, with explicit debt;
+deferred/no-op under UnderSampled's general scope instruction, with explicit debt;
 this does not exempt behavior demonstrated by this manor take.
 
 The camera effort should eventually cover the intro-to-gameplay follow-camera

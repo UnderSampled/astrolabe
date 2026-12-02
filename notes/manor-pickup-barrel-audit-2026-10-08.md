@@ -227,7 +227,7 @@ pickup/barrel backlog complete.
 Focused release test command, with source data only for the ignored audit:
 
 ```sh
-ASTROLABE_GAME_DIR=/home/stephen/Projects/astrolabe/disc CARGO_TARGET_DIR=output/target \
+ASTROLABE_GAME_DIR=~/Projects/astrolabe/disc CARGO_TARGET_DIR=output/target \
   timeout 70 cargo test --release --locked --offline --test manor_pickup_barrel \
   -- --include-ignored --nocapture
 ```

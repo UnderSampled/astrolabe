@@ -334,7 +334,12 @@ fn run_trial(
 fn original_magic_default_fresh_process_opposed_values() -> Result<()> {
     let config_path = std::env::var_os("ASTROLABE_HYPE_CONFIG")
         .map(PathBuf::from)
-        .unwrap_or_else(|| PathBuf::from("/home/stephen/Projects/hype-harness/local/config.json"));
+        .unwrap_or_else(|| {
+            PathBuf::from(concat!(
+                env!("CARGO_MANIFEST_DIR"),
+                "/../../../hype-harness/local/config.json"
+            ))
+        });
     let config = Config::load(&config_path)?;
     ensure!(
         config.exe_sha256 == EXPECTED_EXE_SHA256,

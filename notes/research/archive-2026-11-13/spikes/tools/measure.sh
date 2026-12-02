@@ -1,6 +1,6 @@
 #!/bin/bash
 # Alternating GDScript / C# exported-release runs of the wolves route.
-cd /home/stephen/Projects/astrolabe/.spikes
+cd "$HOME/Projects/astrolabe/.spikes"
 OUT=runs/measure; mkdir -p $OUT
 GODOT=$HOME/.local/opt/godot-4.7.2-mono/Godot_v4.7.2-stable_mono_linux_x86_64/Godot_v4.7.2-stable_mono_linux.x86_64
 declare -A PROJ=([gd]=csharp-backend/godot [cs]=godot-cs)

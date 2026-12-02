@@ -296,7 +296,7 @@ cargo run -p orrery --locked --offline -- save-diff \
 cargo test --locked --offline -p orrery save::tests -- --include-ignored
 cargo test --locked --offline -p godot-harness --test save_persistence -- --ignored
 cargo test --locked --offline -p behavior-suite --test save_original -- --ignored --test-threads=1
-ASTROLABE_HYPE_CONFIG=/home/stephen/Projects/hype-harness/local/config.json \
+ASTROLABE_HYPE_CONFIG=~/Projects/hype-harness/local/config.json \
   python3 tools/test.py --area save --local --offline --timeout 600
 ```
 

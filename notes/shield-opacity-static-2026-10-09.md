@@ -66,7 +66,7 @@ requests opacity 0 before action 9. Hype Normal 70 later runs 325/326/327.
 No animation sample edit is justified by the cached sample values.
 
 The clean reconstruction at
-`/home/stephen/Projects/hype-decomp/src/ai/ai_receiver_dispatch.c:179`
+`~/Projects/hype-decomp/src/ai/ai_receiver_dispatch.c:179`
 separates transparent/default display flags from clamped subtree opacity.
 Raw source `reference/ghidra/functions/00499ed0_FUN_00499ed0.c` in that project
 shows the material/context gate and opacity-below-254 blend branch. This

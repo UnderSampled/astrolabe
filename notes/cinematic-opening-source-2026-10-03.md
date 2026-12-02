@@ -110,7 +110,7 @@ Source-only preparation passed locked offline release build, all-target strict
 Clippy, formatting and the expanded original source/Rete case (1.31-second body).
 The supervised four-stage check took 92.176 seconds, with unchanged source and
 clean cleanup: `TestResults/manor-gogoud-fourth-shot-v10-preflight-sol-20261003.json`
-and its four logs. Stephen's subsequent request for a New Game menu preview
+and its four logs. UnderSampled's subsequent request for a New Game menu preview
 takes priority; this fourth-cut native assignment is deferred.
 
 ## Native mode-3 aiming acceptance, v7
@@ -451,7 +451,7 @@ snapping (`0054a9f0`). Only fixed StaticLine routes with dynamic kind zero are
 currently runnable. Curved/dynamic/actor-relative calls fail explicitly when
 reached. Native timing, contact and the actual Gogoud sequence are not yet passed.
 
-Stephen explicitly requested `Proc_AddWind` as a **no-op plus documented technical
+UnderSampled explicitly requested `Proc_AddWind` as a **no-op plus documented technical
 debt**. Typed AddWind now round-trips procedure 30 through OpenSpace/Rete and emits
 `source_add_wind(Vector3)`. It evaluates its operand and accepts finite vectors,
 then changes no motion state. This lets the zero call advance without claiming
@@ -917,7 +917,7 @@ initial opacity Rust check caught an undefined match variable; the explicit
 185/186 arms corrected it and later checks pass. No engine was run by Sol.
 
 Inventory has its own accepted isolated native gate (13.100s, clean cleanup)
-at `/home/stephen/Documents/Codex/2026-10-03/task-4/astrolabe-inventory/output/inventory-qa-aa14a8e-r1/run/results.json` (moved 2026-11-13 to `output/retired-development/codex-task-4-astrolabe-inventory/output/inventory-qa-aa14a8e-r1/run/results.json`).
+at `~/Documents/Codex/2026-10-03/task-4/astrolabe-inventory/output/inventory-qa-aa14a8e-r1/run/results.json` (moved 2026-11-13 to `output/retired-development/codex-task-4-astrolabe-inventory/output/inventory-qa-aa14a8e-r1/run/results.json`).
 The worker inspected four rendered PNGs: original art/labels/counters are clean;
 the static wheel and Magic's enlarged rings remain presentation limits. This
 gate uses a synthetic actor inventory Resource and does not establish actual
@@ -1049,7 +1049,7 @@ are recorded in `TestResults/hype-armor429-handler-static-proof-sol-20261004.jso
 ### Pause gate review — 2026-10-04
 
 The separate pause worker's native gate at
-`/home/stephen/Documents/Codex/2026-10-03/task-4/astrolabe-pause/output/pause-qa-2047ea0-r1/run/results.json` (moved 2026-11-13 to `output/retired-development/codex-task-4-astrolabe-pause/output/pause-qa-2047ea0-r1/run/results.json`)
+`~/Documents/Codex/2026-10-03/task-4/astrolabe-pause/output/pause-qa-2047ea0-r1/run/results.json` (moved 2026-11-13 to `output/retired-development/codex-task-4-astrolabe-pause/output/pause-qa-2047ea0-r1/run/results.json`)
 is **failed**, in 13.369s. Its five syntax checks, pause-only conversion and
 synthetic modal probe exited successfully with clean owned-process cleanup.
 However, the probe logged two leaked ObjectDB instances and one resource still

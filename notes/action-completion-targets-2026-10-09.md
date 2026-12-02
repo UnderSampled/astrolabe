@@ -6,7 +6,7 @@ gate/dialogue/action changes use provisional Rete63/support85; integration owns
 the final union stamp and actual-game publication.
 
 Source commit `e7bf0a01ea6bb6061451d65d44d7507f668e7d96` in the separate
-`/home/stephen/Documents/Codex/2026-10-09/task/hype-priority` checkout supplies
+`~/Documents/Codex/2026-10-09/task/hype-priority` checkout supplies
 complete00436000/00436040 and0054a300/320/3d0/3f0 bodies. Its handoff also records
 independent read-only ExecuteAction initializer/update, Cond123 and lifecycle
 evidence. It does not claim body credit for those supporting entries.

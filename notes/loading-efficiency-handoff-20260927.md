@@ -14,7 +14,7 @@ roadmap efforts has been decided. Coordinate only concrete shared interfaces.
 
 ## Starting state and required reading
 
-Repository: `/home/stephen/Projects/astrolabe`. Start from **the commit containing
+Repository: `~/Projects/astrolabe`. Start from **the commit containing
 this handoff**, which also checkpoints the game code, fixtures, menu changes
 and design documents prepared with it. Its preparation-time parent was
 `7caacd52bdb3d23c2250bf87ee367fd4d7754744`; that older commit alone is incomplete.
