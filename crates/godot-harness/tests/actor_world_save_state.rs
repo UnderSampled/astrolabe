@@ -49,6 +49,7 @@ fn actor_brain_state_survives_fresh_process_reload() -> Result<()> {
         let output = command
             .args(["--script", "res://tests/actor_world_save_state.gd"])
             .args(["--", stage])
+            .env("HOME", temporary.path())
             .env("XDG_DATA_HOME", temporary.path().join("data"))
             .env("XDG_CONFIG_HOME", temporary.path().join("config"))
             .env("XDG_CACHE_HOME", temporary.path().join("cache"))
@@ -71,10 +72,13 @@ fn actor_brain_state_survives_fresh_process_reload() -> Result<()> {
             "Godot {stage} production-slot regression failed: {log}"
         );
         if stage == "write" {
+            let slot = if cfg!(target_os = "macos") {
+                "Library/Application Support/Godot/app_userdata/ActorSlotRegression/manoir-save.cfg"
+            } else {
+                "data/godot/app_userdata/ActorSlotRegression/manoir-save.cfg"
+            };
             fs::copy(
-                temporary
-                    .path()
-                    .join("data/godot/app_userdata/ActorSlotRegression/manoir-save.cfg"),
+                temporary.path().join(slot),
                 evidence.join("synthetic-slot.json"),
             )?;
         }
