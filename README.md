@@ -15,8 +15,12 @@ for launch, verified behavior and known gaps.
 ## Open the native Godot project
 
 Requires Rust/Cargo, Godot **4.7.2**, and a local Hype game directory containing
-`Gamedata/` and `LangData/`. The example uses the ignored `disc/` directory;
-any mounted or extracted game directory can be supplied instead.
+`Gamedata/`, `LangData/` and `Sound/`. Copy the disc's top-level `Sound/`
+directory as well as `Gamedata/World/Sound/`. The converter reads the
+shared sound library from `Sound/playmo_b.lcb` at the game root.
+
+The example uses the ignored `disc/` directory. You can supply any mounted
+or extracted game directory instead.
 
 From the repository root:
 

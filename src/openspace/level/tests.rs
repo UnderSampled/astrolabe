@@ -143,3 +143,16 @@ fn verified_hype_records_do_not_include_adjacent_allocations() -> Result<()> {
     );
     Ok(())
 }
+
+#[test]
+fn missing_level_file_reports_its_path_and_io_error() -> Result<()> {
+    let game = tempfile::tempdir()?;
+    let missing = game.path().join("Sound").join("playmo_b.lcb");
+    let error = container::file(&missing).unwrap_err();
+    assert!(error.to_string().contains(&missing.display().to_string()));
+    assert_eq!(
+        error.downcast_ref::<std::io::Error>().unwrap().kind(),
+        std::io::ErrorKind::NotFound
+    );
+    Ok(())
+}

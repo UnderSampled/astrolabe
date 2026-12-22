@@ -11,6 +11,7 @@ use crate::model::{
 use anyhow::{Result, anyhow, ensure};
 use std::{
     collections::{BTreeMap, BTreeSet},
+    ffi::OsString,
     path::{Path, PathBuf},
 };
 
@@ -60,27 +61,24 @@ impl SourceFiles {
     }
 }
 
+pub(super) fn unique_component(wanted: &str, mut names: Vec<OsString>) -> Result<OsString> {
+    names.retain(|name| name.to_string_lossy().eq_ignore_ascii_case(wanted));
+    ensure!(
+        names.len() == 1,
+        "source path component {wanted:?} has {} case-insensitive matches",
+        names.len()
+    );
+    Ok(names.pop().unwrap())
+}
+
 pub(super) fn resolve_unique_case_insensitive(root: &Path, relative: &Path) -> Result<PathBuf> {
     let mut resolved = root.to_owned();
     for component in relative.components() {
         let wanted = component.as_os_str().to_string_lossy();
-        let entries = std::fs::read_dir(&resolved)?.collect::<std::io::Result<Vec<_>>>()?;
-        let matches = entries
-            .into_iter()
-            .filter(|entry| {
-                entry
-                    .file_name()
-                    .to_string_lossy()
-                    .eq_ignore_ascii_case(&wanted)
-            })
-            .map(|entry| entry.path())
-            .collect::<Vec<_>>();
-        ensure!(
-            matches.len() == 1,
-            "source path component {wanted:?} has {} case-insensitive matches",
-            matches.len()
-        );
-        resolved = matches.into_iter().next().unwrap();
+        let names = std::fs::read_dir(&resolved)?
+            .map(|entry| entry.map(|entry| entry.file_name()))
+            .collect::<std::io::Result<Vec<_>>>()?;
+        resolved.push(unique_component(&wanted, names)?);
     }
     Ok(resolved)
 }

@@ -718,7 +718,21 @@ fn fingerprint_path_resolution_accepts_unique_case_and_rejects_ambiguity() -> Re
         std::path::Path::new("Gamedata/world/levels"),
     )?;
     assert_eq!(resolved, temp.path().join("GameData/World/Levels"));
-    std::fs::create_dir(temp.path().join("gamedata"))?;
+    // Exercise the same ambiguity check even when the disk aliases the two names.
+    let names = vec!["GameData".into(), "gamedata".into()];
+    let error = super::super::session::unique_component("Gamedata", names)
+        .unwrap_err()
+        .to_string();
+    assert!(error.contains("2 case-insensitive matches"), "{error}");
+
+    let second = temp.path().join("gamedata");
+    if let Err(error) = std::fs::create_dir(&second) {
+        if error.kind() == std::io::ErrorKind::AlreadyExists && second.join("World/Levels").is_dir()
+        {
+            return Ok(());
+        }
+        return Err(error.into());
+    }
     let error = super::super::session::resolve_unique_case_insensitive(
         temp.path(),
         std::path::Path::new("Gamedata/World"),

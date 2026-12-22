@@ -38,8 +38,11 @@ pub(super) fn u32_at(b: &[u8], o: usize) -> Result<u32> {
     ))
 }
 pub(super) fn file(path: &Path) -> Result<Vec<u8>> {
+    let metadata = path
+        .metadata()
+        .with_context(|| path.display().to_string())?;
     ensure!(
-        path.metadata()?.len() <= MAX_FILE as u64,
+        metadata.len() <= MAX_FILE as u64,
         "file too large: {}",
         path.display()
     );

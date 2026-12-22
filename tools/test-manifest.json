@@ -1148,6 +1148,19 @@
     },
     {
       "binary": "astrolabe",
+      "test": "openspace::level::tests::missing_level_file_reports_its_path_and_io_error",
+      "areas": [
+        "source"
+      ],
+      "kind": "unit",
+      "prerequisites": [],
+      "fixture": "synthetic",
+      "timeout_seconds": 5,
+      "ignored": false,
+      "release": true
+    },
+    {
+      "binary": "astrolabe",
       "test": "openspace::level::tests::verified_hype_records_do_not_include_adjacent_allocations",
       "areas": [
         "source"
