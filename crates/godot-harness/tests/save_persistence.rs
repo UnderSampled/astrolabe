@@ -38,9 +38,19 @@ fn native_manor_save_survives_fresh_process_and_rejects_bad_slots() -> Result<()
             "SAVE_PROOF corrupt, unsupported version, extra state, noncanonical inventory keys, out-of-range quantity, legacy quantity=-2 and malformed optional DSG[147] rejected; legacy optional omission accepted",
         ),
     ] {
-        let output = Command::new(&xvfb_run)
-            .args(["-a", "-s", "-screen 0 1024x768x24 -nolisten tcp"])
-            .arg(&engine)
+        let mut launch = if cfg!(target_os = "macos") {
+            let mut command = Command::new(&engine);
+            command.arg("--headless");
+            command
+        } else {
+            let mut command = Command::new(&xvfb_run);
+            command
+                .args(["-a", "-s", "-screen 0 1024x768x24 -nolisten tcp"])
+                .arg(&engine)
+                .env("XDG_SESSION_TYPE", "x11");
+            command
+        };
+        let output = launch
             .args([
                 "--path",
                 project.to_str().context("non-UTF-8 project path")?,
@@ -49,11 +59,11 @@ fn native_manor_save_survives_fresh_process_and_rejects_bad_slots() -> Result<()
                 "--",
                 stage,
             ])
+            .env("HOME", temporary.path())
             .env("XDG_DATA_HOME", &data)
             .env_remove("WAYLAND_DISPLAY")
-            .env("XDG_SESSION_TYPE", "x11")
             .output()
-            .with_context(|| format!("starting Godot {stage} stage in authenticated Xvfb"))?;
+            .with_context(|| format!("starting isolated Godot {stage} stage"))?;
         let log = format!(
             "exit_status: {}\nstdout:\n{}\nstderr:\n{}",
             output.status,
@@ -82,7 +92,13 @@ fn native_manor_save_survives_fresh_process_and_rejects_bad_slots() -> Result<()
             evidence.join(format!("{stage}.log")).display(),
         );
         if stage == "write" {
-            let slot = data.join("godot/app_userdata/Astrolabe/manoir-save.cfg");
+            let slot = if cfg!(target_os = "macos") {
+                temporary.path().join(
+                    "Library/Application Support/Godot/app_userdata/Astrolabe/manoir-save.cfg",
+                )
+            } else {
+                data.join("godot/app_userdata/Astrolabe/manoir-save.cfg")
+            };
             fs::copy(&slot, evidence.join("saved-slot.cfg"))
                 .with_context(|| format!("preserving native slot {}", slot.display()))?;
         }
@@ -129,6 +145,7 @@ fn optional_global_brain_state_survives_fresh_processes() -> Result<()> {
                 "--",
                 stage,
             ])
+            .env("HOME", temporary.path())
             .env("XDG_DATA_HOME", &data)
             .env("XDG_CONFIG_HOME", &config)
             .env("XDG_CACHE_HOME", &cache)

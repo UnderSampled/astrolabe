@@ -44,8 +44,11 @@ func run() -> void:
     if not SAVE_STATE.validate_load(complete).is_empty():
         fail("A complete original overlay was rejected.")
         return
-    var original := SAVE_STATE._load_candidate({"status": "loaded", "state": complete, "slot": "SaveGame0", "display_name": "Gogoud's Manoir I"}, SAVE_STATE.ORIGINAL_SOURCE)
-    if original["status"] != "loaded" or original["source"] != "original" or original["path"] != SAVE_STATE.ORIGINAL_IMPORT or not original["label"].contains("SaveGame0"):
+    var original_source := SAVE_STATE.ORIGINAL_SOURCE + ":SaveGame0.cfg"
+    var original := SAVE_STATE._load_candidate({"status": "loaded", "state": complete, "slot": "SaveGame0", "display_name": "Gogoud's Manoir I"}, original_source)
+    if (original["status"] != "loaded" or original["source"] != original_source
+            or original["path"] != SAVE_STATE.ORIGINAL_SAVES.path_join("SaveGame0.cfg")
+            or not original["label"].contains("SaveGame0")):
         fail("Original selection lost its slot identity.")
         return
     var picker := PICKER.instantiate() as PICKER_SCRIPT
@@ -64,7 +67,7 @@ func run() -> void:
     picker.selected.connect(func(source: String): selected.append(source))
     save_buttons[1].pressed.emit()
     picker.queue_free()
-    if selected != [SAVE_STATE.ORIGINAL_SOURCE]:
+    if selected != [original_source]:
         fail("The actual picker did not emit the explicitly selected original source.")
         return
     # Explicit false is source state, not absence and not a completed opening.

@@ -1,29 +1,46 @@
 //! The Godot harness consumes frozen evidence without depending on Orrery.
-use anyhow::{Context, Result, ensure};
+use anyhow::Result;
+#[cfg(any(target_os = "linux", test))]
+use anyhow::{Context, ensure};
 use clap::Parser;
-use serde_json::{Value, json};
+use serde_json::Value;
+#[cfg(target_os = "linux")]
+use serde_json::json;
+#[cfg(target_os = "linux")]
 use session_recording::{
     Coverage, Environment, Manifest, SaveRootKind, digest, read_events, recording_sha256,
     stage_saves, verify_saves,
 };
+#[cfg(any(target_os = "linux", test))]
 use sha2::{Digest, Sha256};
+use std::path::PathBuf;
+#[cfg(target_os = "linux")]
 use std::{
-    fs::{self, File, OpenOptions},
-    io::{Read, Write},
-    path::{Path, PathBuf},
+    fs::OpenOptions,
+    io::Write,
     process::{Command, Stdio},
     thread,
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
+#[cfg(any(target_os = "linux", test))]
+use std::{
+    fs::{self, File},
+    io::Read,
+    path::Path,
+};
+#[cfg(target_os = "linux")]
 use window_video::VideoCapture;
+#[cfg(target_os = "linux")]
 use x11rb::{
     connection::Connection,
     protocol::xproto::{AtomEnum, ConnectionExt as _, MapState, Window},
     rust_connection::RustConnection,
 };
 
+#[cfg(target_os = "linux")]
 const GODOT_WINDOW_DEADLINE: Duration = Duration::from_secs(30);
 
+#[cfg(target_os = "linux")]
 #[derive(Debug, Clone, Copy)]
 struct GodotWindow {
     id: Window,
@@ -31,6 +48,7 @@ struct GodotWindow {
     height: u16,
 }
 
+#[cfg(target_os = "linux")]
 fn find_owned_window(
     connection: &RustConnection,
     root: Window,
@@ -83,6 +101,7 @@ fn find_owned_window(
         .max_by_key(|window| u32::from(window.width) * u32::from(window.height)))
 }
 
+#[cfg(target_os = "linux")]
 fn wait_for_owned_window(
     connection: &RustConnection,
     root: Window,
@@ -110,11 +129,13 @@ fn wait_for_owned_window(
     }
 }
 
+#[cfg(target_os = "linux")]
 fn owned_window_dimensions(connection: &RustConnection, window: Window) -> Result<(u16, u16)> {
     let geometry = connection.get_geometry(window)?.reply()?;
     Ok((geometry.width, geometry.height))
 }
 
+#[cfg(target_os = "linux")]
 fn append_video_event(recording: &Path, elapsed_micros: u128, data: Value) -> Result<()> {
     let events_path = recording.join("events.jsonl");
     let (events, complete) = read_events(&events_path)?;
@@ -155,6 +176,7 @@ struct Cli {
     godot: PathBuf,
 }
 
+#[cfg(target_os = "linux")]
 fn absolute(path: &Path) -> Result<PathBuf> {
     Ok(if path.is_absolute() {
         path.to_owned()
@@ -163,6 +185,7 @@ fn absolute(path: &Path) -> Result<PathBuf> {
     })
 }
 
+#[cfg(target_os = "linux")]
 fn write_manifest(path: &Path, manifest: &Manifest) -> Result<()> {
     let temporary = path.with_extension("tmp");
     fs::write(&temporary, serde_json::to_vec_pretty(manifest)?)?;
@@ -170,6 +193,7 @@ fn write_manifest(path: &Path, manifest: &Manifest) -> Result<()> {
     Ok(())
 }
 
+#[cfg(target_os = "linux")]
 fn resolve_binary(path: &Path) -> Result<PathBuf> {
     if path.components().count() > 1 || path.is_absolute() {
         return Ok(path.canonicalize()?);
@@ -187,6 +211,7 @@ fn resolve_binary(path: &Path) -> Result<PathBuf> {
 /// Hash the authored project and generated game content, excluding only Godot's
 /// derived editor/import cache. Stable ordering makes the value independent of
 /// directory enumeration order and of the host checkout location.
+#[cfg(any(target_os = "linux", test))]
 fn project_content_digest(project: &Path) -> Result<(String, u64)> {
     fn walk(root: &Path, dir: &Path, hash: &mut Sha256, count: &mut u64) -> Result<()> {
         let mut entries = fs::read_dir(dir)?.collect::<std::io::Result<Vec<_>>>()?;
@@ -233,6 +258,7 @@ fn project_content_digest(project: &Path) -> Result<(String, u64)> {
     Ok((format!("{:x}", hash.finalize()), count))
 }
 
+#[cfg(target_os = "linux")]
 fn run(cli: Cli) -> Result<Value> {
     let source = absolute(&cli.recording)?.canonicalize()?;
     let project = absolute(&cli.project)?.canonicalize()?;
@@ -560,6 +586,13 @@ fn run(cli: Cli) -> Result<Value> {
         output.join("godot.log").display()
     );
     Ok(report)
+}
+
+// Headless integration tests also build the CLI on other hosts. Only the
+// recorded replay uses the Linux X11 window and capture dependencies.
+#[cfg(not(target_os = "linux"))]
+fn run(_cli: Cli) -> Result<Value> {
+    anyhow::bail!("Recorded replay requires Linux with an X11 display")
 }
 
 fn main() -> Result<()> {
